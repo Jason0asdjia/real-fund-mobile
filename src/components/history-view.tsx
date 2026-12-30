@@ -7,6 +7,9 @@ import { useRouter } from "next/navigation";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronRight } from "lucide-react";
 
+import { MobilePage, PageHeader } from "@/components/ui/mobile-page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { useAppState } from "@/components/app-provider";
 import { TwSelect } from "@/components/ui/tw-select";
 import { useSwipeReveal } from "@/hooks/use-swipe-reveal";
@@ -78,14 +81,6 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
     axisBias: SWIPE_AXIS_BIAS,
     openRatio: 0.5,
   });
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    document.body.classList.add("app-page-self-scroll");
-    return () => {
-      document.body.classList.remove("app-page-self-scroll");
-    };
-  }, []);
 
   const fundFilterOptions = useMemo(() => {
     const transactionCodes = new Set(
@@ -205,18 +200,11 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
   };
 
   return (
-    <div
-      className="-mx-3 -mt-4 flex flex-col gap-0 overflow-hidden bg-white text-[#131b2e] md:-mx-4 md:-mt-4"
-      style={{ height: "calc(100svh - var(--bottom-nav-total-height))" }}
+    <MobilePage
       onClick={swipe.handleContainerClick}
     >
-      <header className="shrink-0 overflow-hidden border-b border-[#e2e7ff] bg-white">
-        <div className="flex h-12 items-center justify-between px-3">
-          <h1 className="typo-page-title">交易历史</h1>
-        </div>
-      </header>
-
-      <section className="shrink-0 overflow-hidden bg-[#d7e2ff] px-3 pb-2.5 pt-2.5 text-[#001b3f]">
+      <PageHeader title="交易历史" />
+      <Card className="summary-card mx-3 shrink-0">
           <div className="flex items-end justify-between gap-2">
             <div>
               <p className="mb-1 typo-label text-[#24467c]/70">{periodLabel}成交额</p>
@@ -227,14 +215,14 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
               <p className="m-0 text-[20px] font-bold leading-none text-[#24467c] tabular-nums">{transactions.length}</p>
             </div>
           </div>
-      </section>
+      </Card>
 
-      <section className="shrink-0 overflow-hidden border-b border-[#e2e7ff] bg-white px-3 py-2.5">
+      <section className="shrink-0 px-3 py-3">
           <div className="flex items-center gap-2 overflow-hidden">
             <label className="sr-only" htmlFor="history-type-filter">交易类型</label>
             <TwSelect
               id="history-type-filter"
-              className="w-[82px]"
+              className="w-[23%]"
               value={filter}
               onValueChange={(value) => setFilter(value as "all" | FundTransactionType)}
               options={[
@@ -247,7 +235,7 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
             <label className="sr-only" htmlFor="history-time-filter">时间范围</label>
             <TwSelect
               id="history-time-filter"
-              className="w-[116px]"
+              className="w-[33%]"
               value={timeRange}
               onValueChange={(value) => setTimeRange(value as "3m" | "6m" | "12m" | "all")}
               options={[
@@ -260,7 +248,7 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
 
             <TwSelect
               id="history-fund-filter"
-              className="w-[136px]"
+              className="min-w-0 flex-1"
               optionsClassName="max-h-56 overflow-y-auto [&_[role='option']]:whitespace-normal [&_[role='option']]:break-all"
               value={normalizedFundFilter}
               onValueChange={setFundFilter}
@@ -269,14 +257,13 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
           </div>
       </section>
 
-      <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-[calc(var(--bottom-nav-total-height)+0.7rem)]" onScroll={swipe.handleContainerScroll}>
+      <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain space-y-3 px-3 pb-4" onScroll={swipe.handleContainerScroll}>
           {grouped.length === 0 ? (
             <div className="px-3 py-8 text-center text-sm text-[#747781]">暂无交易记录，先去持仓页录入交易。</div>
           ) : (
             grouped.map(([month, items]) => (
-              <div key={month}>
-                <button
-                  type="button"
+              <Card className="overflow-hidden" key={month}>
+                <Button variant="outline" style={{ border: 0, background: "#f8faff" }}
                   className="flex w-full items-center justify-between bg-[#f8f9ff] px-3 py-2 text-left typo-section-title"
                   onClick={() => {
                     setExpandedMonths((prev) => {
@@ -291,11 +278,11 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
                   }}
                 >
                   <span>{monthLabel(month)}</span>
-                  <span className="ml-auto mr-2 text-[10px] font-normal tabular-nums tracking-normal text-[#747781]">
+                  <span className="ml-auto mr-2 text-[11px] font-normal tabular-nums tracking-normal text-[#747781]">
                     买入 {formatCurrency(monthlyStats.get(month)?.buyAmount || 0)} · 卖出 {formatCurrency(monthlyStats.get(month)?.sellAmount || 0)}
                   </span>
                   {expandedMonths.has(month) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                </button>
+                </Button>
                 {expandedMonths.has(month) ? (
                 <div className="divide-y divide-[#f2f3ff]">
                   {items.map((item) => {
@@ -316,25 +303,25 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
                         onTouchCancel={swipe.handleItemTouchEnd}
                       >
                         <div className="absolute inset-y-0 right-0 z-[1] flex w-32 items-stretch">
-                          <button
-                            type="button"
+                          <Button
+                            variant="primary"
                             data-swipe-action="true"
-                            className="inline-flex h-full flex-1 items-center justify-center bg-blue-100 text-xs font-semibold text-blue-800"
+                            className="h-full flex-1 rounded-none p-0 text-xs"
                             onClick={() => handleEdit(item)}
                           >
                             编辑
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="destructive"
                             data-swipe-action="true"
-                            className="inline-flex h-full flex-1 items-center justify-center bg-red-100 text-xs font-semibold text-red-700"
+                            className="h-full flex-1 rounded-none p-0 text-xs"
                             onClick={() => {
                               swipe.closeSwipe();
                               setDeleteTarget(item);
                             }}
                           >
                             删除
-                          </button>
+                          </Button>
                         </div>
 
                         <article className="relative z-10 flex items-center gap-3 bg-white px-3 py-3 transition-transform duration-150" style={{ transform: `translateX(${currentOffset}px)` }}>
@@ -351,16 +338,16 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2">
                                 <span className="text-[11px] font-semibold text-[#131b2e]">{typeText}</span>
-                                <Link href={`/portfolio/${item.code}`} className="text-[10px] font-semibold tabular-nums text-[#57657a] hover:text-[#24467c]">
+                                <Link href={`/portfolio/${item.code}`} className="text-[11px] font-semibold tabular-nums text-[#57657a] hover:text-[#24467c]">
                                   {item.code}
                                 </Link>
-                                <span className="text-[10px] text-[#747781]">{txDisplayTime(item)}</span>
+                                <span className="text-[11px] text-[#747781]">{txDisplayTime(item)}</span>
                               </div>
-                              <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${confirmed ? "bg-[#f2f3ff] text-[#57657a]" : "bg-[#fff1e6] text-[#a65000]"}`}>
+                              <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${confirmed ? "bg-[#f2f3ff] text-[#57657a]" : "bg-[#fff1e6] text-[#a65000]"}`}>
                                 {confirmed ? "已确认" : "未确认"}
                               </span>
                             </div>
-                            <div className="mt-1 text-[10px] text-[#747781]">
+                            <div className="mt-1 text-[11px] text-[#747781]">
                               净值 {Number(item.price).toFixed(4)} · 份额 {item.share.toFixed(2)} · 手续费 {formatCurrency(item.fee || 0)}
                             </div>
                           </div>
@@ -370,7 +357,7 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
                   })}
                 </div>
                 ) : null}
-              </div>
+              </Card>
             ))
           )}
       </main>
@@ -385,6 +372,6 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
       >
         <p className="m-0 text-sm leading-6 text-[#57657a]">删除后该条交易会从历史记录移除，并同步更新持仓金额与成本。此操作无法撤销。</p>
       </ConfirmModal>
-    </div>
+    </MobilePage>
   );
 }

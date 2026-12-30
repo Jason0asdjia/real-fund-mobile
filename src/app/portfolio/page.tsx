@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, Circle, GripVertical, RefreshCw, Search, X } from "lucide-react";
+import { Check, Circle, GripVertical, SlidersHorizontal, RefreshCw, Search } from "lucide-react";
 
+import { MobilePage, PageHeader } from "@/components/ui/mobile-page";
+import { Button, CloseButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { useAppState } from "@/components/app-provider";
 import {
   PORTFOLIO_OVERVIEW_COLUMN_OPTIONS,
@@ -146,6 +149,7 @@ const buildRows = (
   _transactions: Record<string, FundTransaction[]>,
   today: string,
 ): PortfolioOverviewRow[] => {
+  const afterTradeCutoff = !isBeforeTradeCutoffInMarket();
   const holdingDaysSettlementLabel = toMarketDay(`${today}T00:00:00`).format("MM-DD");
 
   return funds.map((fund) => {
@@ -159,7 +163,6 @@ const buildRows = (
     const hasTodayData = normalizedOfficialDate === today;
     const hasTodayValuation = !fund.noValuation && isEstimateTimestampUsable(fund.gztime);
     const hasEstimateForDisplay = !fund.noValuation && isEstimateTimestampDisplayable(fund.gztime, { allowPreviousCloseCarry: true });
-    const afterTradeCutoff = !isBeforeTradeCutoffInMarket();
     const hasTodayEstimate = hasEstimateForDisplay;
     const estimateNav = hasTodayEstimate && Number.isFinite(Number(fund.gsz)) ? Number(fund.gsz) : null;
     const latestNav = Number.isFinite(Number(fund.dwjz)) ? Number(fund.dwjz) : null;
@@ -210,7 +213,7 @@ const buildRows = (
         ? (estimateNav - Number(unitCost)) * Number(share)
         : holdingProfit
       : null;
-    const officialUpdatedAt = fund.jzrq ? toMarketDay(`${fund.jzrq}T00:00:00`).format("MM-DD") : "—";
+    const officialUpdatedAt = normalizedOfficialDate?.slice(5) ?? "—";
     const officialConfirmedUpdatedAt =
       fund.officialConfirmedAt && fund.officialConfirmedForDate === fund.jzrq
         ? toMarketDay(fund.officialConfirmedAt).format("MM-DD HH:mm")
@@ -220,7 +223,7 @@ const buildRows = (
       ? `${today} 15:00:00`
       : fund.gztime;
     const estimateUpdatedAt = hasTodayEstimate && estimateTime ? toMarketDay(estimateTime).format("MM-DD HH:mm") : "—";
-    const estimateRealtimeUpdatedAt = hasTodayEstimate && fund.gztime ? toMarketDay(fund.gztime).format("MM-DD HH:mm") : estimateUpdatedAt;
+    const estimateRealtimeUpdatedAt = hasTodayEstimate && fund.gztime && estimateTime !== fund.gztime ? toMarketDay(fund.gztime).format("MM-DD HH:mm") : estimateUpdatedAt;
     const holdingAmountUpdatedAt = officialConfirmedUpdatedAt;
     const currentValueUpdatedAt = useOfficialForTodayProfit ? officialConfirmedUpdatedAt : canUseEstimate ? estimateRealtimeUpdatedAt : officialUpdatedAt;
     const estimatedProfitUpdatedAt = estimateNav != null ? estimateUpdatedAt : "—";
@@ -228,7 +231,7 @@ const buildRows = (
     const estimateSourceLabel = getEstimateSourceLabel(fund);
     const activeSourceLabel = useOfficialForTodayProfit ? officialSourceLabel : canUseEstimate ? estimateSourceLabel : officialSourceLabel;
     const configuredSourceLabel = getConfiguredSourceLabel(fund);
-    const debugSourceTag = `使用：${activeSourceLabel} | 配置：${configuredSourceLabel} | 自动：${fund.autoSource === false ? "关" : "开"}`;
+    const debugSourceTag = `${activeSourceLabel} · ${fund.autoSource === false ? "手动" : "自动"}${configuredSourceLabel}`;
 
     return {
       code: fund.code,
@@ -253,7 +256,7 @@ const buildRows = (
       holdingAmountUpdatedAt,
       currentValueUpdatedAt,
       estimatedProfitUpdatedAt,
-      debugSourceTag,
+      debugSourceTag: isDevMode ? debugSourceTag : null,
     };
   });
 };
@@ -290,8 +293,8 @@ const readColumnOrder = (): PortfolioOverviewColumnId[] => {
 };
 
 export default function PortfolioPage() {
-  const { state, refreshing, manualRefreshInProgress, refreshFunds } = useAppState();
-  const [restoredState, setRestoredState] = useState<PortfolioViewState>({ windowY: 0, tableTop: 0, tableLeft: 0 });
+  const { state, hydrated, refreshing, refreshFunds } = useAppState();
+  const [restoredState] = useState(readViewState);
   const [columnVisibility, setColumnVisibility] = useState<Record<PortfolioOverviewColumnId, boolean>>(() => readColumnVisibility());
   const [columnOrder, setColumnOrder] = useState<PortfolioOverviewColumnId[]>(() => readColumnOrder());
   const [draggingColumnId, setDraggingColumnId] = useState<PortfolioOverviewColumnId | null>(null);
@@ -311,23 +314,21 @@ export default function PortfolioPage() {
   const touchDragTargetRef = useRef<PortfolioOverviewColumnId | null>(null);
 
   useEffect(() => {
-    const next = readViewState();
-    viewStateRef.current = next;
-    setRestoredState(next);
+    viewStateRef.current = restoredState;
 
     const frame = window.requestAnimationFrame(() => {
-      window.scrollTo(0, next.windowY);
+      window.scrollTo(0, restoredState.windowY);
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, []);
+  }, [restoredState]);
 
   useEffect(() => {
     if (!tableRef.current || tableRestoredRef.current) return;
     tableRef.current.scrollTop = restoredState.tableTop;
     tableRef.current.scrollLeft = restoredState.tableLeft;
     tableRestoredRef.current = true;
-  }, [restoredState.tableLeft, restoredState.tableTop]);
+  }, [restoredState.tableLeft, restoredState.tableTop, state.funds.length]);
 
   const flushViewState = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -410,14 +411,6 @@ export default function PortfolioPage() {
       document.body.classList.remove("app-modal-open");
     };
   }, [columnModalOpen]);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    document.body.classList.add("app-page-self-scroll");
-    return () => {
-      document.body.classList.remove("app-page-self-scroll");
-    };
-  }, []);
 
   const rows = useMemo(
     () => buildRows(state.funds, state.holdings, state.transactions, todayInMarket()),
@@ -666,7 +659,6 @@ export default function PortfolioPage() {
       <div className="flex flex-col leading-tight">
         {valueNode}
         <span className="mt-1 text-[10px] font-medium text-slate-500">{updatedAt}</span>
-        {isDevMode && row.debugSourceTag ? <span className="mt-0.5 text-[10px] font-semibold text-slate-400">{row.debugSourceTag}</span> : null}
       </div>
     );
   };
@@ -676,131 +668,65 @@ export default function PortfolioPage() {
     return value < 0 ? "text-emerald-700" : "text-rose-600";
   };
 
-  const getCellClass = (row: PortfolioOverviewRow, id: PortfolioOverviewColumnId) => {
-    const base = "border-b border-slate-200 px-3 py-2 text-sm tabular-nums align-top text-slate-900 whitespace-nowrap";
-    if (id === "yesterdayChangePercent" || id === "estimateChangePercent") {
-      return base;
-    }
-    if (id === "totalChangePercent" || id === "todayProfit" || id === "holdingProfit") {
-      return base;
-    }
-    if (id === "holdingAmount") return `${base}`;
-    return `${base} font-medium`;
-  };
-
-  const getProfitTextClass = (value: number) => getSignedValueTextClass(value);
-
   return (
-    <div
-      className="-mx-3 -mt-4 flex flex-col gap-0 overflow-hidden bg-white text-[#131b2e] md:-mx-4 md:-mt-4"
-      style={{ height: "calc(100svh - var(--bottom-nav-total-height))" }}
-    >
-      <section className="shrink-0 overflow-hidden border-b border-slate-200 bg-white px-3 pb-2 pt-2 text-slate-900">
-        <header className="flex items-start justify-between gap-3 py-1">
-          <div>
-            <h1 className="m-0 text-[24px] font-semibold leading-none tracking-[-0.02em] text-slate-900 sm:text-[28px]">基金资产概览</h1>
-            <p className="mt-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">Portfolio Summary</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => refreshFunds("manual")}
-              disabled={refreshing}
-              aria-label="刷新基金估值"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
-            >
-              <RefreshCw size={18} className={manualRefreshInProgress ? "is-spinning" : ""} />
-            </button>
-            <Link
-              href="/discover"
-              aria-label="搜索基金"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
-            >
-              <Search size={18} />
-            </Link>
-          </div>
-        </header>
-
-        <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-          <div className="min-w-0">
-            <p className="m-0 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">基金总资产（人民币）</p>
-            <p className="mt-1.5 max-w-full overflow-hidden text-[clamp(1.875rem,7.8vw,2.5rem)] font-semibold leading-none tracking-[-0.05em] text-slate-950 text-ellipsis whitespace-nowrap">
-              {numberFormatter.format(totals.amount)}
-            </p>
-          </div>
-          <div className="shrink-0 pt-0.5 text-right">
-            <p className="m-0 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">最近刷新</p>
-            <p className="mt-1.5 text-sm font-medium tabular-nums text-slate-700">{totalUpdatedAt}</p>
-          </div>
+    <MobilePage>
+      <PageHeader title="持仓总览">
+        <Button variant="outline" className="w-10 p-0" onClick={() => refreshFunds("manual")}
+          disabled={refreshing || !state.funds.length} aria-label="刷新基金估值">
+          <RefreshCw size={18} className={refreshing ? "animate-spin" : ""} />
+        </Button>
+        <Link href="/discover" aria-label="搜索基金" className="grid size-10 place-items-center rounded-xl border border-[#d5dbea] bg-white">
+          <Search size={19} />
+        </Link>
+      </PageHeader>
+      <Card className="summary-card mx-3 mb-3 shrink-0">
+        <div className="flex items-center justify-between gap-1 text-xs text-slate-500" aria-live="polite">
+          <span>总资产（元）</span>
+          <span>{refreshing ? "更新中 · " : "更新于 "}{totalUpdatedAt}</span>
         </div>
-
-        <div className="mt-1 grid grid-cols-2 border-t border-slate-200 bg-transparent">
-          <div className="min-w-0 pr-3 pt-2">
-            <p className="m-0 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">
-              <span>今日收益</span>
-              {totalTodayProfitStatus === "official" ? (
-                <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-current text-slate-500">
-                  <Check size={8} strokeWidth={3} />
-                </span>
-              ) : totalTodayProfitStatus === "estimated" ? (
-                <Circle size={10} className="text-rose-600" strokeWidth={2.2} />
-              ) : null}
-            </p>
-            <button
-              type="button"
-              className="mt-2 inline-flex max-w-full items-center gap-1.5 overflow-hidden border-0 bg-transparent p-0 text-left tabular-nums text-slate-900"
-              onClick={() => setShowTodayProfitPercent((prev) => !prev)}
-              aria-label="切换今日收益显示方式"
-            >
-              <span
-                className={`block max-w-full overflow-hidden text-[clamp(1.375rem,6.4vw,1.875rem)] font-semibold leading-none tracking-[-0.04em] text-ellipsis whitespace-nowrap ${getProfitTextClass(
-                  totals.today,
-                )}`}
-              >
-                {showTodayProfitPercent ? formatSignedPercent(todayRate) : formatSignedCurrency(totals.today)}
-              </span>
-            </button>
-          </div>
-
-          <div className="min-w-0 pl-3 pt-2 text-right">
-            <p className="m-0 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">累计收益（持有收益）</p>
-            <button
-              type="button"
-              className="mt-2 max-w-full overflow-hidden border-0 bg-transparent p-0 text-right tabular-nums text-slate-900"
-              onClick={() => setShowTotalProfitPercent((prev) => !prev)}
-              aria-label="切换累计收益显示方式"
-            >
-              <span
-                className={`block max-w-full overflow-hidden text-[clamp(1.375rem,6.4vw,1.875rem)] font-semibold leading-none tracking-[-0.04em] text-ellipsis whitespace-nowrap ${getProfitTextClass(
-                  totals.total,
-                )}`}
-              >
-                {showTotalProfitPercent ? formatSignedPercent(totalRate) : formatSignedCurrency(totals.total)}
-              </span>
-            </button>
-          </div>
+        <div className="my-2 truncate text-[clamp(26px,8vw,34px)] font-bold leading-none tracking-tight">
+          {hydrated ? numberFormatter.format(totals.amount) : "—"}
         </div>
-      </section>
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2">
+          {[
+            { title: "今日收益", value: totals.today, rate: todayRate, showRate: showTodayProfitPercent, toggle: setShowTodayProfitPercent },
+            { title: "累计收益", value: totals.total, rate: totalRate, showRate: showTotalProfitPercent, toggle: setShowTotalProfitPercent },
+          ].map(({ title, value, rate, showRate, toggle }, i) => (
+            <Button key={title} variant="outline" className="min-w-0 flex-col items-start gap-1 p-0 last:items-end"
+              style={{ border: 0, background: "transparent" }}
+              onClick={() => toggle((prev) => !prev)} aria-label={`切换${title}显示方式`}>
+              <span className="flex items-center gap-1 text-xs font-medium text-slate-500">
+                {title}
+                {i === 0 && totalTodayProfitStatus === "official" && <Check size={13} />}
+                {i === 0 && totalTodayProfitStatus === "estimated" && <Circle size={9} className="text-rose-600" />}
+              </span>
+              <span className={`max-w-full truncate text-[clamp(16px,5.2vw,22px)] font-bold leading-tight ${getSignedValueTextClass(value)}`}>
+                {!hydrated ? "—" : showRate ? formatSignedPercent(rate) : formatSignedCurrency(value)}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </Card>
 
-      <main className="flex min-h-0 flex-1 flex-col space-y-3 overflow-hidden bg-white pb-0">
-        {!state.funds.length ? (
-          <section className="px-4 pt-4">
-            <div className="rounded-xl bg-[#f2f3ff] p-4 text-sm text-[#43474f]">
+      <main className="mx-3 mb-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+        {!hydrated ? null : !state.funds.length ? (
+          <Card className="p-5 text-center text-sm text-slate-600">
               <h2 className="m-0 text-base font-bold text-[#131b2e]">还没有可展示的基金持仓</h2>
-              <p className="mb-0 mt-2">先去发现页添加基金并录入持仓，回到这里会自动生成总览表。</p>
+              <p className="mb-0 mt-2">搜索并添加基金，录入份额和成本后即可查看收益。</p>
               <Link href="/discover" className="mt-3 inline-flex items-center rounded-full bg-[#00193c] px-3 py-1.5 text-sm font-semibold text-white">
                 去添加基金
               </Link>
-            </div>
-          </section>
+          </Card>
         ) : (
-          <>
-            <section className="min-h-0 flex-1 bg-white">
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="flex shrink-0 items-center justify-between px-3 py-1">
+                <h2 className="m-0 text-base font-bold">我的基金 <span className="typo-meta">{rows.length}</span></h2>
+                <Button variant="outline" aria-label="配置列显示" onClick={() => setColumnModalOpen(true)} className="w-10 p-0" style={{border: 0}}><SlidersHorizontal size={18}/></Button>
+              </div>
               <PortfolioOverviewTable
                 rows={rows}
                 visibleColumns={visibleColumns}
                 scrollContainerRef={tableRef}
-                onOpenColumnConfig={() => setColumnModalOpen(true)}
                 onScrollPositionChange={(position) =>
                   persistViewState({
                     tableTop: position.top,
@@ -808,11 +734,9 @@ export default function PortfolioPage() {
                   })
                 }
                 onBeforeNavigate={() => persistViewState({ windowY: window.scrollY }, { immediate: true })}
-                getCellClass={getCellClass}
                 renderCellValue={renderCellValue}
               />
-            </section>
-          </>
+            </Card>
         )}
       </main>
 
@@ -822,14 +746,7 @@ export default function PortfolioPage() {
             <div className="app-modal-sheet__grabber" />
             <div className="app-modal-sheet__header">
               <h3 className="m-0 text-base font-bold text-[#131b2e]">表格列显示设置</h3>
-              <button
-                type="button"
-                onClick={() => setColumnModalOpen(false)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#53617a] hover:bg-slate-100"
-                aria-label="关闭列设置"
-              >
-                <X size={16} />
-              </button>
+              <CloseButton onClick={() => setColumnModalOpen(false)} label="关闭列设置" />
             </div>
             <div className="app-modal-sheet__content">
               <div className="grid grid-cols-2 gap-2">
@@ -872,8 +789,8 @@ export default function PortfolioPage() {
                       }
                     />
                     <span className="flex-1">{item.label}</span>
-                    <button
-                      type="button"
+                    <Button
+                      variant="outline"
                       onPointerDown={(event) => {
                         if (event.pointerType === "mouse") return;
                         if (touchDraggingColumnId && touchDraggingColumnId !== item.id) return;
@@ -894,12 +811,12 @@ export default function PortfolioPage() {
                           });
                         }
                       }}
-                      className={`inline-flex cursor-grab text-[#8a90a0] active:cursor-grabbing ${touchDraggingColumnId === item.id ? "opacity-60" : "opacity-100"}`}
+                      className={`min-h-8 w-8 shrink-0 cursor-grab p-0 active:cursor-grabbing ${touchDraggingColumnId === item.id ? "opacity-60" : "opacity-100"}`}
                       aria-label="拖拽排序"
-                      style={{ touchAction: "none", pointerEvents: touchDraggingColumnId && touchDraggingColumnId !== item.id ? "none" : "auto" }}
+                      style={{ border: 0, backgroundColor: "transparent", touchAction: "none", pointerEvents: touchDraggingColumnId && touchDraggingColumnId !== item.id ? "none" : "auto" }}
                     >
                       <GripVertical size={15} />
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -927,6 +844,6 @@ export default function PortfolioPage() {
           </div>
         </div>
       ) : null}
-    </div>
+    </MobilePage>
   );
 }

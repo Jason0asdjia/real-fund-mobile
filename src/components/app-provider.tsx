@@ -10,7 +10,7 @@ import { APP_STATE_KEY, bumpAppStateVersion, computeAppStateContentHash, default
 import { formatLocalTimestamp, isEstimateTimestampDisplayable, isEstimateTimestampUsable, MARKET_OPEN_MINUTES, nowInMarket } from "@/lib/time";
 import type { AppState, FundHolding, FundSnapshot, FundTransaction, SearchFundResult, ValuationPoint } from "@/lib/types";
 import { IMPORTANT_UI_PREFERENCE_KEYS, applyImportantPreferences, readImportantPreferences } from "@/lib/user-preferences";
-import { clearValuationSeries, getAllValuationSeries, normalizeValuationSeries, recordValuation, setAllValuationSeries, VALUATION_TIMESERIES_KEY } from "@/lib/valuation-timeseries";
+import { clearValuationSeries, getAllValuationSeries, normalizeValuationSeries, recordValuation, recordValuations, setAllValuationSeries, VALUATION_TIMESERIES_KEY } from "@/lib/valuation-timeseries";
 import { buildDemoSeed } from "@/lib/demo-data";
 
 type PushCloudConfigUploadOnlyResult =
@@ -515,8 +515,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return syncedState;
   }, []);
 
-  const applyPayloadAsRuntime = (payload: ReturnType<typeof createCloudPayload>) => {
+  const applyPayloadAsRuntime = (payload: ReturnType<typeof createCloudPayload>, quotes?: FundSnapshot[]) => {
     const nextState = markAppStateSynced(hydrateAppStateFromCloudPayload(payload), payload.sync.dataVersion, payload.sync.updatedAt ?? undefined);
+    // 同步字段只包含基金配置，已取得的行情仅合并到本地视图。
+    const snapshots = new Map(fundsRef.current.map((fund) => [fund.code, fund]));
+    for (const quote of quotes ?? []) {
+      if (quote.dwjz || quote.gsz != null) snapshots.set(quote.code, quote);
+    }
+    nextState.funds = nextState.funds.map((fund) => {
+      const snapshot = snapshots.get(fund.code);
+      return snapshot && snapshot.dataSource === fund.dataSource ? { ...snapshot, ...fund } : fund;
+    });
+    nextState.lastUpdatedAt = quotes?.some((quote) => quote.dwjz || quote.gsz != null)
+      ? nowInMarket().format("YYYY-MM-DD HH:mm:ss")
+      : stateRef.current.lastUpdatedAt;
     applyImportantPreferences(payload.preferences);
     setPreferenceSignature(JSON.stringify(readImportantPreferences()));
     setState(nextState);
@@ -529,31 +541,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (funds.length === 0) return { funds, refreshedCount: 0 };
 
     const autoSourceCodes = funds.map((fund) => fund.code);
-    const bestSourceByCode = autoSourceCodes.length > 0 ? await fetchFundsBestSources(autoSourceCodes) : {};
+    const bestSourceByCode = fetchFundsBestSources(autoSourceCodes).catch((): Record<string, never> => ({}));
 
     const hydratedResults = await Promise.allSettled(
       funds.map((fund) => fetchFundBaseData(
         fund.code,
         fund,
         "interactive",
-        bestSourceByCode[fund.code] ?? null,
+        bestSourceByCode.then((sources) => sources[fund.code] ?? null),
       )),
     );
 
-    let refreshedCount = 0;
-
+    const quotes: FundSnapshot[] = [];
     const nextFunds = hydratedResults.map((result, index) => {
       if (result.status !== "fulfilled") {
         return funds[index];
       }
 
-      refreshedCount += 1;
-      const nextFund = result.value;
-      recordValuation(nextFund.code, { gsz: nextFund.gsz, gztime: nextFund.gztime });
-      return nextFund;
+      quotes.push(result.value);
+      return result.value;
     });
 
-    return { funds: nextFunds, refreshedCount };
+    recordValuations(quotes);
+    return { funds: nextFunds, refreshedCount: quotes.length };
   }, []);
 
   useEffect(() => {
@@ -692,6 +702,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (cloud) {
           const cloudState = hydrateAppStateFromCloudPayload(cloud);
           const { funds: cloudFunds, refreshedCount } = await hydrateCloudFundsForView(cloudState.funds);
+          if (!active) return;
           const cloudStateForRuntime = {
             ...cloudState,
             funds: cloudFunds,
@@ -724,7 +735,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : cloudPayload;
             skipNextInitialRefreshRef.current = refreshedCount > 0;
             if (!hasRuntimeChangedSinceBootstrap()) {
-              applyPayloadAsRuntime(mergedPayload);
+              applyPayloadAsRuntime(mergedPayload, cloudFunds);
             }
             if (mergedPayload.sync.dataVersion > cloudPayload.sync.dataVersion || mergedPayload.sync.contentHash !== cloudPayload.sync.contentHash) {
               markPendingCloudSync(userId, JSON.stringify(mergedPayload));
@@ -963,7 +974,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resolving: true,
     }));
 
-    const { localPayload, cloudPayload } = pendingConflictRef.current;
+    const { localPayload, cloudPayload, cloudState } = pendingConflictRef.current;
     const resolvedPayload = strategy === "keep_local"
       ? localPayload
       : strategy === "keep_cloud"
@@ -971,7 +982,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         : mergeCloudPayloads(localPayload, cloudPayload);
 
     try {
-      applyPayloadAsRuntime(resolvedPayload);
+      applyPayloadAsRuntime(resolvedPayload, strategy === "keep_local" ? undefined : cloudState.funds);
       await withCloudSyncOverlay("写回云端数据", "正在按你的选择更新云端内容...", () => upsertCloudUserData(userId, resolvedPayload));
       setState((current) => markAppStateSynced(current, resolvedPayload.sync.dataVersion, resolvedPayload.sync.updatedAt ?? undefined));
       setLocalOwnerUser(userId);
@@ -1148,13 +1159,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const currentFunds = fundsRef.current;
       const autoSourceCodes = currentFunds.map((fund) => fund.code);
-      const bestSourceByCode = autoSourceCodes.length > 0 ? await fetchFundsBestSources(autoSourceCodes) : {};
-      let successCount = 0;
+      const bestSourceByCode = fetchFundsBestSources(autoSourceCodes).catch((): Record<string, never> => ({}));
       let failedCount = 0;
-      let settledCount = 0;
-      let firstSuccessApplied = false;
       let foregroundFinished = false;
-      let finalized = false;
+      let firstBatch = true;
+      let flushTimer: number | undefined;
+      let pending = new Map<string, FundSnapshot>();
+
+      const flush = () => {
+        window.clearTimeout(flushTimer);
+        flushTimer = undefined;
+        if (token !== refreshTokenRef.current || !pending.size) return;
+        const batch = pending;
+        pending = new Map();
+        const active = fundsRef.current.filter((item) => batch.has(item.code));
+        if (!active.length) return;
+        try {
+          recordValuations(active.map((item) => batch.get(item.code)!));
+        } catch {
+          setError("估值序列未能写入本地缓存");
+        }
+        const lastUpdatedAt = nowInMarket().format("YYYY-MM-DD HH:mm:ss");
+        setState((current) => ({
+          ...current,
+          funds: current.funds.map((item) => {
+            const quote = batch.get(item.code);
+            return quote ? mergeQuoteWithIntradayFallback(item, quote) : item;
+          }),
+          lastUpdatedAt,
+        }));
+      };
 
       let resolveForegroundWait: (() => void) | null = null;
       const foregroundWait = new Promise<void>((resolve) => {
@@ -1174,8 +1208,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       const finalizeRefresh = () => {
-        if (finalized || token !== refreshTokenRef.current) return;
-        finalized = true;
+        if (token !== refreshTokenRef.current) return;
+        flush();
         setValuationSeries(getAllValuationSeries());
         if (failedCount > 0) {
           setError(failedCount === currentFunds.length ? "刷新失败" : `部分基金刷新失败（${failedCount}/${currentFunds.length}）`);
@@ -1188,30 +1222,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             fund.code,
             fund,
             mode === "manual" ? "interactive" : "throttled",
-            bestSourceByCode[fund.code] ?? null,
+            bestSourceByCode.then((sources) => sources[fund.code] ?? null),
           );
-          recordValuation(nextFund.code, { gsz: nextFund.gsz, gztime: nextFund.gztime });
-          successCount += 1;
-
-          if (token === refreshTokenRef.current) {
-            const mergedFund = mergeQuoteWithIntradayFallback(fund, nextFund);
-            if (!firstSuccessApplied) {
-              firstSuccessApplied = true;
-            }
-            setState((current) => ({
-              ...current,
-              funds: current.funds.map((item) => (item.code === fund.code ? mergedFund : item)),
-              lastUpdatedAt: nowInMarket().format("YYYY-MM-DD HH:mm:ss"),
-            }));
+          if (token !== refreshTokenRef.current) return;
+          pending.set(fund.code, nextFund);
+          // 同轮聚合提交，首批尽早显示，尾批在全部完成时立即提交。
+          if (flushTimer == null) {
+            flushTimer = window.setTimeout(flush, firstBatch ? 100 : 2500);
+            firstBatch = false;
           }
         } catch {
           failedCount += 1;
-        } finally {
-          settledCount += 1;
-          if (settledCount === currentFunds.length) {
-            finishForeground();
-            finalizeRefresh();
-          }
         }
       });
 
@@ -1452,7 +1473,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [backfillFundArchives, hydrated, state.funds]);
 
   useEffect(() => {
-    if (!hydrated || document.hidden || state.funds.length === 0) return;
+    if (!hydrated || refreshing || refreshingRef.current || document.hidden || state.funds.length === 0) return;
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/discover")) return;
 
     const now = Date.now();
@@ -1482,7 +1503,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }, 680);
 
     return () => window.clearTimeout(timer);
-  }, [hydrated, state.funds]);
+  }, [hydrated, refreshing, state.funds]);
 
   const addFund = useCallback(async (input: SearchFundResult) => {
     const existing = fundsRef.current.find((item) => item.code === input.code);

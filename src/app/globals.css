@@ -1,20 +1,25 @@
 @config "../../tailwind.config.ts";
+@layer theme, base, components, utilities;
+@import "antd/dist/reset.css" layer(base);
 @import "tailwindcss";
 
 @layer base {
   :root {
-    --type-page-title-size: 1.5rem;
+    --page-bg: #f4f6fa;
+    --page-text: #11213c;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --app-height: calc(100dvh - var(--safe-top));
+    --type-page-title-size: 1.4375rem;
     --type-hero-metric-lg: 1.875rem;
     --type-hero-metric-md: 1.75rem;
     --type-hero-metric-sm: 1.625rem;
     --type-metric-strong: 1.125rem;
     --type-body-size: 0.875rem;
     --type-compact-size: 0.75rem;
-    --type-meta-size: 0.625rem;
+    --type-meta-size: 0.75rem;
     --bottom-nav-content-height: 4rem;
     --bottom-nav-safe-area: env(safe-area-inset-bottom, 0px);
-    --bottom-nav-safe-factor: 0.45;
-    --bottom-nav-effective-safe: calc(var(--bottom-nav-safe-area) * var(--bottom-nav-safe-factor));
+    --bottom-nav-effective-safe: var(--bottom-nav-safe-area);
     --bottom-nav-total-height: calc(var(--bottom-nav-content-height) + var(--bottom-nav-effective-safe));
   }
 
@@ -24,7 +29,7 @@
 
   html,
   body {
-    @apply m-0 min-h-screen bg-slate-50 text-slate-900 antialiased;
+    @apply m-0 bg-slate-50 text-slate-900 antialiased;
     height: 100%;
   }
 
@@ -33,7 +38,8 @@
   }
 
   body {
-    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", "Inter", system-ui, -apple-system, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    font-variant-numeric: tabular-nums;
     font-size: var(--type-body-size);
     background-color: #fff;
   }
@@ -43,8 +49,7 @@
   }
 
   p {
-    margin-top: 0 !important;
-    margin-bottom: 0.25em !important;
+    margin: 0;
   }
 
   button,
@@ -59,7 +64,10 @@
 
 @layer components {
   .app-frame {
-    @apply relative h-[100svh] overflow-hidden bg-white;
+    @apply relative overflow-hidden;
+    height: 100dvh;
+    padding-top: var(--safe-top);
+    background: var(--page-bg);
   }
 
   .ambient {
@@ -75,7 +83,8 @@
   }
 
   .app-main {
-    @apply relative z-10 bg-white px-3 pt-4 md:px-4;
+    @apply relative z-10 mx-auto max-w-3xl px-3 pt-4 md:px-4;
+    background: var(--page-bg);
     height: 100%;
     min-height: 0;
     overflow-y: auto;
@@ -85,25 +94,43 @@
     padding-bottom: calc(var(--bottom-nav-total-height) + 0.5rem);
   }
 
+  .mobile-page {
+    @apply -mx-3 -mt-4 flex flex-col overflow-hidden md:-mx-4;
+    background: var(--page-bg);
+    color: var(--page-text);
+    height: calc(var(--app-height) - var(--bottom-nav-total-height));
+  }
+
+  .page-header {
+    @apply flex min-h-16 shrink-0 items-center justify-between gap-2 px-4 py-3;
+    background: var(--page-bg);
+  }
+
+  .page-header .typo-page-title {
+    color: var(--page-text);
+    margin: 0;
+    white-space: nowrap;
+  }
+
   .screen {
     @apply mx-auto flex w-full max-w-3xl flex-col gap-3;
   }
 
   .typo-page-title {
-    @apply text-[#131b2e] font-extrabold leading-none tracking-tight;
+    @apply text-[#131b2e] font-bold leading-tight tracking-tight;
     font-size: var(--type-page-title-size);
   }
 
   .typo-section-title {
     @apply font-bold text-[#747781];
     font-size: var(--type-meta-size);
-    letter-spacing: 0.14em;
+    letter-spacing: 0.025em;
   }
 
   .typo-label {
     @apply font-semibold text-[#747781];
     font-size: var(--type-meta-size);
-    letter-spacing: 0.12em;
+    letter-spacing: 0.025em;
   }
 
   .typo-value-hero {
@@ -493,10 +520,8 @@
   }
 
   .bottom-nav {
-    @apply fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur;
+    @apply fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white;
     height: var(--bottom-nav-total-height);
-    border-bottom-left-radius: 1.25rem;
-    border-bottom-right-radius: 1.25rem;
     padding: 0 0.5rem var(--bottom-nav-effective-safe);
     overflow: hidden;
     isolation: isolate;
@@ -508,16 +533,14 @@
     position: absolute;
     top: 0;
     left: 0;
-    width: calc(var(--bottom-nav-progress) * 100%);
+    width: 100%;
+    transform-origin: left;
+    transform: scaleX(var(--bottom-nav-progress));
+    transition: transform var(--progress-time, 0ms) linear;
     height: 2px;
     background: linear-gradient(90deg, #005bc0 0%, #2563eb 50%, #38bdf8 100%);
-    transition: width 90ms linear, filter 180ms ease-out;
     pointer-events: none;
     z-index: 0;
-  }
-
-  .bottom-nav--flash::before {
-    filter: brightness(1.15) drop-shadow(0 0 3px rgba(37, 99, 235, 0.45));
   }
 
   .bottom-nav--secondary {
@@ -559,7 +582,12 @@
   .app-detail-open .app-main,
   .app-page-self-scroll .app-main {
     overflow-y: hidden;
+    padding-bottom: 0;
     overscroll-behavior: none;
+  }
+
+  .app-modal-open :is(.mobile-page > main, .app-main, [aria-label="持仓总览表格"]) {
+    overflow: hidden;
   }
 
   .app-modal-open {
@@ -571,7 +599,7 @@
   }
 
   .app-modal-sheet {
-    @apply w-full max-h-[82vh] overflow-hidden rounded-t-2xl bg-white shadow-2xl;
+    @apply mx-auto flex max-h-[82dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl;
   }
 
   .app-modal-sheet__grabber {
@@ -583,7 +611,7 @@
   }
 
   .app-modal-sheet__content {
-    @apply overflow-y-auto px-4 pt-1;
+    @apply min-h-0 overflow-y-auto overscroll-contain px-4 pt-1;
     padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
   }
 
@@ -596,11 +624,11 @@
   }
 
   .bottom-nav__item span {
-    @apply text-[11px] font-medium;
+    @apply text-xs font-medium;
   }
 
   .bottom-nav__item--active {
-    color: #2563eb;
+    color: #174fae;
   }
 
   .is-up {
@@ -636,3 +664,20 @@
   }
 }
 
+
+.summary-card {
+  padding: 14px 16px;
+  background: linear-gradient(110deg, #fff 45%, #eaf1ff);
+}
+@media (max-height: 600px) {
+  .summary-card { padding-block: 7px; }
+  .page-header { min-height: 48px; padding-block: 4px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-page { animation: page-enter 140ms ease-out; }
+  @keyframes page-enter {
+    from { opacity: .65; }
+    to { opacity: 1; }
+  }
+}

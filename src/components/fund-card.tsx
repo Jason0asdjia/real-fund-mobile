@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Star, StarOff, Trash2 } from "lucide-react";
@@ -32,12 +34,12 @@ export function FundCard({ fund, holding, valuationSeries, favorite, onToggleFav
           </Link>
         </div>
         <div className="fund-card__actions">
-          <button type="button" className="icon-action" aria-label={favorite ? "取消关注" : "加入关注"} onClick={() => onToggleFavorite(fund.code)}>
+          <Button variant="outline" className="w-10 p-0" aria-label={favorite ? "取消关注" : "加入关注"} onClick={() => onToggleFavorite(fund.code)}>
             {favorite ? <Star size={16} /> : <StarOff size={16} />}
-          </button>
-          <button type="button" className="icon-action" aria-label="移除基金" onClick={() => onRemove(fund.code)}>
+          </Button>
+          <Button variant="outline" className="w-10 p-0" aria-label="移除基金" onClick={() => onRemove(fund.code)}>
             <Trash2 size={16} />
-          </button>
+          </Button>
         </div>
       </div>
 

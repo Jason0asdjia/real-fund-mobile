@@ -1,8 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Github, Loader2, ShieldAlert } from "lucide-react";
 
 import { useAppState } from "@/components/app-provider";
@@ -10,37 +9,16 @@ import { useAuth } from "@/components/auth-provider";
 import { BottomNav } from "@/components/bottom-nav";
 import { Button } from "@/components/ui/button";
 
-const routeOrder = ["/portfolio", "/discover", "/market", "/history", "/settings", "/dashboard"];
-
-const getSectionPath = (pathname: string) => {
-  const matched = routeOrder.find((item) => pathname.startsWith(item));
-  return matched || "/portfolio";
-};
-
-const getRouteIndex = (pathname: string) => {
-  const index = routeOrder.findIndex((item) => pathname.startsWith(item));
-  return index === -1 ? 0 : index;
-};
-
 export function AppShell({ children }: { children: React.ReactNode }) {
   const isDevNoAuth = process.env.NODE_ENV !== "production";
   const pathname = usePathname();
   const { conflictResolution, resolveDataConflict, hydrated, state, cloudSyncStatus, refreshFromLocalState } = useAppState();
   const { user, authLoading, authError, isConfigured, signInWithGitHub } = useAuth();
-  const sectionPath = getSectionPath(pathname);
-  const previousIndexRef = useRef(getRouteIndex(pathname));
-
-  const currentIndex = getRouteIndex(pathname);
-  const direction = currentIndex >= previousIndexRef.current ? 1 : -1;
   const hasLocalRuntimeData = hydrated && (
     state.funds.length > 0
     || Object.keys(state.holdings).length > 0
     || Object.values(state.transactions).some((items) => Array.isArray(items) && items.length > 0)
   );
-
-  useEffect(() => {
-    previousIndexRef.current = currentIndex;
-  }, [currentIndex]);
 
   useEffect(() => {
     if (pathname !== "/portfolio") return;
@@ -124,16 +102,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <h1 className="m-0 typo-page-title">登录后查看你的数据</h1>
             <p className="mt-2 text-sm text-[#57657a]">未登录状态不会展示持仓、交易与个人偏好数据。</p>
             {authError ? <p className="mt-2 text-xs leading-relaxed text-[#ba1a1a]">{authError}</p> : null}
-            <button
-              type="button"
-              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#d5dbea] bg-white px-4 text-sm font-semibold text-[#131b2e] shadow-[0_8px_24px_rgba(19,27,46,0.06)] transition-colors hover:bg-[#f7f9ff]"
+            <Button
+              variant="outline"
+              className="mt-4 min-h-11 w-full gap-2"
               onClick={() => {
                 void signInWithGitHub();
               }}
             >
               <Github size={16} />
               使用 GitHub 登录
-            </button>
+            </Button>
           </div>
         </main>
       </div>
@@ -145,18 +123,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="ambient ambient--one" />
       <div className="ambient ambient--two" />
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.main
-          key={sectionPath}
-          className="app-main"
-          initial={{ opacity: 0, x: 28 * direction }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -18 * direction }}
-          transition={{ duration: 0.24, ease: "easeOut" }}
-        >
-          {children}
-        </motion.main>
-      </AnimatePresence>
+      <main className="app-main">{children}</main>
 
       <BottomNav className="app-primary-bottom-nav" />
 

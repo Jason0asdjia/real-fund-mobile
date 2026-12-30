@@ -13,7 +13,7 @@
 
 - `app-provider.tsx`：全局状态上下文，刷新调度、交易操作、云同步编排
 - `auth-provider.tsx`：Supabase 登录态管理
-- `app-shell.tsx`：主壳层容器，页面切换动画、登录门禁、云同步冲突弹窗
+- `app-shell.tsx`：主壳层容器、登录门禁、云同步冲突弹窗
 - `bottom-nav.tsx`：底部主导航（基于 `Tabs05` 封装），含刷新周期进度
 - `fund-detail-view.tsx`：基金详情视图（净值走势、收益日历、持仓明细）
 - `fund-buy-view.tsx`：加仓操作视图，支持金额/份额双模式、历史净值回查、15:00 前后节点
@@ -39,6 +39,8 @@
 
 - `card.tsx`：卡片容器（Card / CardHeader / CardTitle / CardDescription / CardContent / CardFooter），基于 `cn()` 组合样式
 - `chart.tsx`：Recharts 图表基础设施（ChartContainer / ChartTooltip / ChartTooltipContent / ChartLegend / ChartLegendContent / ChartStyle）
+- `mobile-page.tsx` 统一页面高度、滚动锁与标题栏，`segmented-control.tsx` 提供单行周期选择。
+- `series-chart.tsx` 统一基金净值、指数估值与点位折线图。
 - `area-chart.tsx`：面积图组件，基于 Recharts AreaChart，支持网格、双轴、渐变填充、空值连接
 - `pie-chart.tsx`：饼图组件，基于 Recharts PieChart，自动配色、图例展示
 - `table.tsx`：表格原语（Table / TableHeader / TableBody / TableRow / TableHead / TableCell）
@@ -52,7 +54,7 @@
 - 保持组件无副作用与可组合性
 - 数值颜色使用 `is-up`/`is-down` 语义类
 - 全局视觉与弹窗硬约束统一见 `/AGENTS.md` 与 `/docs/ARCHITECTURE.md`
-- 导航组件文案需与路由语义一致（当前：持仓总览/发现/行情中心/交易历史/个人中心）
+- 导航组件文案需与路由语义一致（当前为持仓、估值、历史、设置）
 
 ## 状态流关键规则
 
@@ -105,7 +107,7 @@
 
 ## 壳层与交互
 
-- `AppShell` 负责页面切换动画、登录态门禁、云同步状态提示和冲突弹窗
+- `AppShell` 负责登录态门禁、云同步状态提示和冲突弹窗
 - `BottomNav` 除路由高亮外，还展示基于 `state.refreshMs` 的刷新周期进度
 - 多个页面会通过 `app-modal-open` 统一锁定背景滚动，交互样式必须保持一致
 - `SecondaryBottomNav` 通过 React Portal 注入到 body，用于加仓/减仓页的底部确认栏

@@ -32,6 +32,7 @@ const estimateCache = new Map<string, CachedData<FundSnapshot>>();
 const pingzhongdataCache = new Map<string, CachedData<PingzhongdataSnapshot>>();
 const sourceLastRequestAt = new Map<keyof typeof SOURCE_MIN_INTERVAL_MS, number>();
 const sourceQueue = new Map<keyof typeof SOURCE_MIN_INTERVAL_MS, Promise<void>>();
+const estimateInFlight = new Map<string, Promise<FundSnapshot>>();
 const previewInFlight = new Map<string, Promise<FundSnapshot>>();
 const fullInFlight = new Map<string, Promise<FundSnapshot>>();
 const archiveInFlight = new Map<string, Promise<FundSnapshot>>();
@@ -1071,12 +1072,15 @@ export const fetchFundsBestSources = async (codes: string[]): Promise<Record<str
   const missingCodes = normalizedCodes.filter((code) => !(code in mapped));
   if (missingCodes.length === 0) return mapped;
 
-  const { data: qdiiRows } = await supabase.from("gs_qdii").select("fund_code").in("fund_code", missingCodes);
+  const { data: qdiiRows, error: qdiiError } = await supabase.from("gs_qdii").select("fund_code").in("fund_code", missingCodes);
   const qdiiCodes = new Set(Array.isArray(qdiiRows) ? qdiiRows.map((row) => String(row.fund_code)) : []);
 
   return missingCodes.reduce<Record<string, 1 | 2 | 3 | 4>>((acc, code) => {
     if (qdiiCodes.has(code)) {
       acc[code] = 4;
+    } else if (!error && !qdiiError) {
+      // 两次批量查询都成功、均未命中，等同于单只查询的默认源。
+      acc[code] = 1;
     }
     return acc;
   }, { ...mapped });
@@ -1134,8 +1138,12 @@ const fetchSinaEstimateNetworthResponse = (code: string) =>
     }, FUND_GZ_TIMEOUT_MS);
   });
 
-const requestFundEstimateData = (code: string, priority: "high" | "normal" | "interactive" = "normal") =>
-  runWithSourcePriority("eastmoneyEstimate", async () => {
+const requestFundEstimateData = (code: string, priority: "high" | "normal" | "interactive" = "normal") => {
+  const cached = estimateCache.get(code);
+  if (priority !== "interactive" && cached && Date.now() - cached.ts < ESTIMATE_CACHE_MS) {
+    return Promise.resolve(cached.data);
+  }
+  return withInFlightDedup(estimateInFlight, `${priority}:${code}`, () => runWithSourcePriority("eastmoneyEstimate", async () => {
     const cached = estimateCache.get(code);
     if (priority !== "interactive" && cached && Date.now() - cached.ts < ESTIMATE_CACHE_MS) {
       return cached.data;
@@ -1206,7 +1214,8 @@ const requestFundEstimateData = (code: string, priority: "high" | "normal" | "in
 
     estimateCache.set(code, { data: result, ts: Date.now() });
     return result;
-  }, priority);
+  }, priority));
+};
 
 const requestTencentEstimateData = async (
   code: string,
@@ -1400,18 +1409,22 @@ export const fetchFundBaseData = async (
   code: string,
   previousFund?: FundSnapshot | null,
   mode: RequestMode = "throttled",
-  preferredSourceOverride?: 1 | 2 | 3 | 4 | null,
+  preferredSourceOverride?: 1 | 2 | 3 | 4 | null | Promise<1 | 2 | 3 | 4 | null>,
 ): Promise<FundSnapshot> => {
   const skipOfficialRefresh = shouldSkipOfficialRefresh(previousFund);
   const previousOfficial = skipOfficialRefresh ? buildOfficialQuoteFromPreviousFund(previousFund) : null;
   const autoSource = previousFund?.autoSource !== false;
-  const preferredSource = preferredSourceOverride ?? await fetchFundBestSource(code).catch(() => null) ?? previousFund?.dataSource ?? 2;
+  // 官方净值与估值源选择互不依赖，避免等待批量查询后才开始取净值。
+  const preferred = Promise.resolve(preferredSourceOverride).then(async (source) =>
+    source ?? await fetchFundBestSource(code).catch(() => null) ?? previousFund?.dataSource ?? 2,
+  );
   const estimatePriority = mode === "interactive" ? "interactive" : "normal";
 
   const [officialResult, estimate] = await Promise.allSettled([
     previousOfficial ? Promise.resolve(previousOfficial) : fetchOfficialQuoteWithFallback(code, mode),
-    fetchFundValuationAutomatically(code, previousFund, estimatePriority, preferredSource),
+    preferred.then((source) => fetchFundValuationAutomatically(code, previousFund, estimatePriority, source)),
   ]);
+  const preferredSource = await preferred;
 
   const officialResolved = officialResult.status === "fulfilled" ? officialResult.value.official : null;
   const shouldUseTrendFallback = officialResult.status === "rejected"

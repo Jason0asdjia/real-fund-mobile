@@ -31,7 +31,7 @@ export function Tabs05({ items, pathname, className, style }: Tabs05Props) {
               className={clsx("bottom-nav__item", active && "bottom-nav__item--active")}
               aria-current={active ? "page" : undefined}
             >
-              <Icon size={18} strokeWidth={2} />
+              <Icon size={20} strokeWidth={2} />
               <span>{item.label}</span>
             </Link>
           );

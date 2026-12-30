@@ -5,6 +5,9 @@ import { useEffect, useMemo, useRef, useState, type ChangeEventHandler } from "r
 import { Bell, ChevronRight, CloudDownload, CloudUpload, Database, Download, HelpCircle, History, Loader2, ShieldCheck, Upload, Wallet } from "lucide-react";
 
 import { useAppState } from "@/components/app-provider";
+import { MobilePage, PageHeader } from "@/components/ui/mobile-page";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { useAuth } from "@/components/auth-provider";
 import { TwSelect } from "@/components/ui/tw-select";
@@ -279,8 +282,10 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="-mx-3 -mt-4 bg-white px-4 pt-4 md:-mx-4">
-      <div className="-mx-4 border-b border-[#e2e7ff] bg-white px-4 pb-3 pt-4">
+    <MobilePage>
+      <PageHeader title="个人设置" />
+      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
+      <Card className="summary-card mb-4">
         <section className="mb-4 border-b border-[#e2e7ff] pb-4">
           <div className="flex items-center gap-4">
             <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl border border-[#e2e7ff] bg-white text-[#24467c]">
@@ -298,21 +303,21 @@ export default function SettingsPage() {
               </span>
             </div>
             <div className="min-w-0">
-              <h1 className="m-0 typo-page-title">{displayName}</h1>
-              <p className="m-0 mt-1 typo-body-strong text-[#57657a]">{user?.email || "移动端账户设置与资产管理"}</p>
+              <h2 className="m-0 truncate text-lg font-bold">{displayName}</h2>
+              <p className="m-0 mt-1 truncate text-xs text-slate-500">{user?.email || "移动端账户设置与资产管理"}</p>
             </div>
           </div>
         </section>
 
         <section className="grid grid-cols-2 gap-3">
-          <article className="rounded-xl border border-[#e2e7ff] bg-white p-4">
+          <article className="min-w-0">
             <p className="m-0 typo-section-title">总资产估值</p>
-            <p className="m-0 mt-2 text-lg font-extrabold tracking-tight text-[#00193c]">
+            <p className="m-0 mt-2 break-all text-lg font-bold tracking-tight text-[#00193c]">
               ¥{new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(totals.asset)}
             </p>
-            <p className="m-0 mt-1 text-[10px] font-semibold text-[#57657a]">{state.funds.length} 只基金</p>
+            <p className="m-0 mt-1 text-xs font-semibold text-[#57657a]">{state.funds.length} 只基金</p>
           </article>
-          <article className="rounded-xl border border-[#e2e7ff] bg-white p-4">
+          <article className="min-w-0">
             <p className="m-0 typo-section-title">当前刷新频率</p>
             <div className="mt-2 max-w-[108px]">
               <TwSelect
@@ -324,14 +329,12 @@ export default function SettingsPage() {
             </div>
           </article>
         </section>
-      </div>
-
-      <main className="px-0 pb-3 pt-3">
+      </Card>
 
       <section className="mb-5">
-        <h2 className="px-1 text-[11px] font-bold tracking-[0.15em] text-[#747781]">资产与交易</h2>
-        <div className="mt-2 rounded-xl border border-[#e2e7ff] bg-white">
-          <Link href="/history" className="flex w-full items-center justify-between px-4 py-3.5 text-left">
+        <h2 className="px-1 typo-body-strong">资产与交易</h2>
+        <Card className="mt-2 overflow-hidden">
+          <Link href="/history" className="flex w-full items-center justify-between rounded-none px-4 py-3.5 text-left">
             <div className="flex items-center gap-3">
               <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#e2e7ff] bg-white text-[#24467c]">
                 <History size={18} />
@@ -340,9 +343,9 @@ export default function SettingsPage() {
             </div>
             <ChevronRight size={18} className="text-[#747781]" />
           </Link>
-          <button
+          <Button variant="outline" style={{ borderWidth: "1px 0 0" }}
             type="button"
-            className="flex w-full items-center justify-between border-t border-[#e2e7ff] px-4 py-3.5 text-left disabled:opacity-70"
+            className="flex w-full items-center justify-between rounded-none border-t border-[#e2e7ff] px-4 py-3.5 text-left disabled:opacity-70"
             onClick={() => {
               void handleExportData();
             }}
@@ -360,10 +363,10 @@ export default function SettingsPage() {
               </span>
             </div>
             <ChevronRight size={18} className="text-[#747781]" />
-          </button>
-          <button
+          </Button>
+          <Button variant="outline" style={{ borderWidth: "1px 0 0" }}
             type="button"
-            className="flex w-full items-center justify-between border-t border-[#e2e7ff] px-4 py-3.5 text-left disabled:opacity-70"
+            className="flex w-full items-center justify-between rounded-none border-t border-[#e2e7ff] px-4 py-3.5 text-left disabled:opacity-70"
             onClick={handlePickImportFile}
             disabled={seeding || importingBackup}
           >
@@ -379,10 +382,10 @@ export default function SettingsPage() {
               </span>
             </div>
             <ChevronRight size={18} className="text-[#747781]" />
-          </button>
-          <button
+          </Button>
+          <Button variant="outline" style={{ borderWidth: "1px 0 0" }}
             type="button"
-            className="flex w-full items-center justify-between border-t border-[#e2e7ff] px-4 py-3.5 text-left disabled:opacity-70"
+            className="flex w-full items-center justify-between rounded-none border-t border-[#e2e7ff] px-4 py-3.5 text-left disabled:opacity-70"
             onClick={() => {
               void handlePushCloud();
             }}
@@ -400,10 +403,10 @@ export default function SettingsPage() {
               </span>
             </div>
             <ChevronRight size={18} className="text-[#747781]" />
-          </button>
-          <button
+          </Button>
+          <Button variant="outline" style={{ borderWidth: "1px 0 0" }}
             type="button"
-            className="flex w-full items-center justify-between border-t border-[#e2e7ff] px-4 py-3.5 text-left disabled:opacity-70"
+            className="flex w-full items-center justify-between rounded-none border-t border-[#e2e7ff] px-4 py-3.5 text-left disabled:opacity-70"
             onClick={() => {
               void handlePullCloud();
             }}
@@ -421,8 +424,8 @@ export default function SettingsPage() {
               </span>
             </div>
             <ChevronRight size={18} className="text-[#747781]" />
-          </button>
-        </div>
+          </Button>
+        </Card>
         {backupMessage ? <p className="mt-2 px-1 text-[11px] leading-relaxed text-[#57657a]">{backupMessage}</p> : null}
         <input
           ref={importInputRef}
@@ -434,8 +437,8 @@ export default function SettingsPage() {
       </section>
 
       <section className="mb-5">
-        <h2 className="px-1 text-[11px] font-bold tracking-[0.15em] text-[#747781]">数据版本</h2>
-        <div className="mt-2 rounded-xl border border-[#e2e7ff] bg-white px-4 py-3">
+        <h2 className="px-1 typo-body-strong">数据版本</h2>
+        <Card className="mt-2 overflow-hidden px-4 py-3">
           <div className="flex items-center justify-between text-xs">
             <span className="text-[#57657a]">本地版本</span>
             <span className="font-semibold tabular-nums text-[#131b2e]">
@@ -451,13 +454,13 @@ export default function SettingsPage() {
                 : "未同步"}
             </span>
           </div>
-        </div>
+        </Card>
       </section>
 
       <section className="mb-5">
-        <h2 className="px-1 text-[11px] font-bold tracking-[0.15em] text-[#747781]">个人设置</h2>
-        <div className="mt-2 rounded-xl border border-[#e2e7ff] bg-white">
-          <button type="button" className="flex w-full items-center justify-between px-4 py-3.5 text-left">
+        <h2 className="px-1 typo-body-strong">个人设置</h2>
+        <Card className="mt-2 overflow-hidden">
+          <Button variant="outline" style={{ borderWidth: 0 }} type="button" className="flex w-full items-center justify-between rounded-none px-4 py-3.5 text-left">
             <div className="flex items-center gap-3">
               <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#e2e7ff] bg-white text-[#24467c]">
                 <Bell size={18} />
@@ -465,8 +468,8 @@ export default function SettingsPage() {
               <span className="text-sm font-semibold text-[#131b2e]">通知设置</span>
             </div>
             <ChevronRight size={18} className="text-[#747781]" />
-          </button>
-          <button type="button" className="flex w-full items-center justify-between border-t border-[#e2e7ff] px-4 py-3.5 text-left">
+          </Button>
+          <Button variant="outline" style={{ borderWidth: "1px 0 0" }} type="button" className="flex w-full items-center justify-between rounded-none border-t border-[#e2e7ff] px-4 py-3.5 text-left">
             <div className="flex items-center gap-3">
               <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#e2e7ff] bg-white text-[#24467c]">
                 <HelpCircle size={18} />
@@ -474,8 +477,8 @@ export default function SettingsPage() {
               <span className="text-sm font-semibold text-[#131b2e]">帮助与反馈</span>
             </div>
             <ChevronRight size={18} className="text-[#747781]" />
-          </button>
-          <button type="button" className="flex w-full items-center justify-between border-t border-[#e2e7ff] px-4 py-3.5 text-left" onClick={() => setClearDataModalOpen(true)}>
+          </Button>
+          <Button variant="outline" style={{ borderWidth: "1px 0 0" }} type="button" className="flex w-full items-center justify-between rounded-none border-t border-[#e2e7ff] px-4 py-3.5 text-left" onClick={() => setClearDataModalOpen(true)}>
             <div className="flex items-center gap-3">
               <span className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#e2e7ff] bg-white text-[#24467c]">
                 <Database size={18} />
@@ -483,21 +486,19 @@ export default function SettingsPage() {
               <span className="text-sm font-semibold text-[#131b2e]">清空本地数据</span>
             </div>
             <ChevronRight size={18} className="text-[#747781]" />
-          </button>
-        </div>
+          </Button>
+        </Card>
         {cloudMessage ? <p className="mt-2 px-1 text-[11px] leading-relaxed text-[#57657a]">{cloudMessage}</p> : null}
       </section>
 
       <section>
-        <button
-          type="button"
-          className="w-full rounded-xl border border-[#c4c6d1] bg-white py-3 text-sm font-bold text-red-600"
+        <Button variant="outline" style={{ color: "#ba1a1a" }} className="w-full py-3"
           onClick={() => {
             void signOut();
           }}
         >
           退出登录
-        </button>
+        </Button>
       </section>
       </main>
 
@@ -514,6 +515,6 @@ export default function SettingsPage() {
       >
         <p className="m-0 text-sm leading-6 text-[#57657a]">将清空所有本地持仓、交易记录、搜索历史和偏好设置。此操作无法撤销。</p>
       </ConfirmModal>
-    </div>
+    </MobilePage>
   );
 }

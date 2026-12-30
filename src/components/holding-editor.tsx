@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -34,9 +36,9 @@ export function HoldingEditor({ fund, holding, onSave }: HoldingEditorProps) {
             <h3>{fund.name}</h3>
           </Link>
         </div>
-        <button
-          type="button"
-          className="primary-button"
+        <Button
+          variant="primary"
+          className="w-full"
           onClick={() =>
             onSave(fund.code, {
               share: share ? Number(share) : null,
@@ -46,7 +48,7 @@ export function HoldingEditor({ fund, holding, onSave }: HoldingEditorProps) {
           }
         >
           保存
-        </button>
+        </Button>
       </div>
 
       <div className="holding-editor__grid holding-editor__grid--detail">

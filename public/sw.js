@@ -28,7 +28,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (requestUrl.pathname.startsWith("/_next/")) return;
+  if (requestUrl.pathname.startsWith("/_next/") || requestUrl.pathname === "/api/market-monitor") return;
 
   if (event.request.mode === "navigate") {
     event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE_URL)));

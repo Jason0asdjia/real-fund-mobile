@@ -193,3 +193,16 @@ export const isBeforeTradeCutoffInMarket = (value?: ConfigType | null) => {
   const marketTime = current.tz(MARKET_TIMEZONE);
   return marketTime.hour() * 60 + marketTime.minute() < MARKET_TRADE_CUTOFF_MINUTES;
 };
+
+// 已经是北京时间自然日的纯日期，按日序号比较，避免批量解析时重复做时区转换。
+export const marketDateOrdinal = (date: string) => dayjs.utc(date).valueOf() / 86400000;
+
+// 指数收盘数据的更新日以北京时间 19 点为界，与基金估值时间窗无关。
+export const indexUpdateDay = () => nowInMarket().subtract(19, "hour").format("YYYY-MM-DD");
+
+export const isIndexSnapshotCurrent = (date: string) => {
+  const now = nowInMarket();
+  if (now.day() === 0 || now.day() === 6) return false;
+  const expected = now.hour() >= 19 ? now : getPreviousLikelyTradingDay(now);
+  return date >= expected.format("YYYY-MM-DD") && date <= now.format("YYYY-MM-DD");
+};

@@ -1,15 +1,18 @@
 "use client";
 
+import { BackButton, Button } from "@/components/ui/button";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Circle, CircleMinus, CirclePlus, PenSquare, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Circle, CircleMinus, CirclePlus, PenSquare, Trash2 } from "lucide-react";
 
 import { useAppState } from "@/components/app-provider";
 import { SecondaryBottomNav } from "@/components/ui/secondary-bottom-nav";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AreaChart } from "@/components/ui/area-chart";
+import { SeriesChart } from "@/components/ui/series-chart";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PieChart } from "@/components/ui/pie-chart";
 import { fetchFundArchiveData, fetchFundBaseData, fetchFundHistoricalNavSeries, fetchFundPreviewData } from "@/lib/fund-api";
 import { formatCurrency, formatPercent, formatSignedCurrency, formatSignedPercent } from "@/lib/portfolio";
@@ -147,22 +150,6 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
   }, [code, fundFromState, remoteFund]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(OFFICIAL_NAV_HISTORY_CACHE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Record<string, Array<{ date: string; nav: number }>>;
-      const cached = Array.isArray(parsed?.[code]) ? parsed[code] : [];
-      const normalized = cached.filter((item) => item?.date && Number.isFinite(Number(item?.nav))).map((item) => ({ date: item.date, nav: Number(item.nav) }));
-      if (normalized.length >= MIN_CHART_POINTS_FOR_CACHE_BOOTSTRAP) {
-        setOfficialNavSeries(normalized);
-      }
-    } catch {
-      // noop
-    }
-  }, [code]);
-
-  useEffect(() => {
     let active = true;
     setOfficialNavSeriesLoading(true);
 
@@ -249,10 +236,7 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
       <div className={asModal ? "detail-page" : "screen"}>
         {onBack ? (
           <header className="sticky top-0 z-20 border-b border-[#e2e7ff] bg-white px-3 py-2">
-            <button type="button" className="inline-flex items-center gap-1 text-sm font-normal text-[#24467c]" onClick={onBack}>
-              <ChevronLeft size={16} />
-              返回
-            </button>
+            <BackButton onClick={onBack} />
           </header>
         ) : null}
         <section className="px-3 py-6">
@@ -283,12 +267,11 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
     : null;
   const chartPoints = officialNavSeries.map((point) => ({
     date: point.date,
-    label: point.date.slice(5).replace("-", "/"),
     value: point.nav,
   }));
   const periodOption = PERIOD_OPTIONS.find((item) => item.key === period);
   const filteredPoints = !chartPoints.length
-    ? [{ date: fund.jzrq || "today", label: "今日", value: toNumber(fund.gsz ?? fund.dwjz) }]
+    ? [{ date: fund.gsz != null ? fund.gztime?.slice(0, 10) || "估值" : fund.jzrq || "净值", value: toNumber(fund.gsz ?? fund.dwjz) || null }]
     : !periodOption?.points
       ? chartPoints
       : chartPoints.slice(-periodOption.points);
@@ -384,21 +367,15 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
     <div
       className={
         asModal
-          ? "detail-page flex h-[100dvh] flex-col overflow-hidden bg-white text-[#131b2e]"
+          ? "detail-page flex h-[var(--app-height)] flex-col overflow-hidden bg-white text-[#131b2e]"
           : "-mx-3 -mt-4 flex flex-col gap-0 overflow-hidden bg-white text-[#131b2e] md:-mx-4 md:-mt-4"
       }
-      style={asModal ? undefined : { height: "calc(100svh - var(--bottom-nav-total-height))" }}
+      style={asModal ? undefined : { height: "var(--app-height)" }}
     >
         <header className="shrink-0 overflow-hidden border-b border-[#e2e7ff] bg-white">
         <div className="flex items-center h-12 px-3">
           {onBack ? (
-            <button
-              type="button"
-              className="inline-flex items-center shrink-0 text-[#24467c]"
-              onClick={onBack}
-            >
-              <ChevronLeft size={20} />
-            </button>
+            <BackButton onClick={onBack} iconOnly />
           ) : (
             <span className="w-5 shrink-0" />
           )}
@@ -406,9 +383,9 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-[calc(var(--bottom-nav-total-height)+0.7rem)]">
-        <section className="px-1.5 pt-3 pb-1">
-          <Card className="rounded-xl border-[#e2e7ff]/40">
+      <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain bg-[var(--page-bg)] pb-[calc(var(--bottom-nav-total-height)+0.7rem)]">
+        <section className="px-3 pt-3 pb-1.5">
+          <Card>
             <CardHeader className="pb-3 pt-4 px-4 space-y-0.5">
               <CardTitle className="text-xl font-bold leading-tight tracking-tight text-[#131b2e]">{fund.name}</CardTitle>
               <p className="m-0 text-xs font-bold text-[#747781]">{fund.code}</p>
@@ -423,9 +400,9 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
                 </div>
                 <div className="flex-1 px-4 py-3">
                   <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#747781]">累计收益</p>
-                  <button
-                    type="button"
-                    className="border-0 bg-transparent p-0 text-left"
+                  <Button
+                    variant="outline" style={{ border: 0, backgroundColor: "transparent" }}
+                    className="justify-start p-0 text-left"
                     onClick={() => setShowHoldingProfitPercent((prev) => !prev)}
                     aria-label="切换累计收益显示方式"
                   >
@@ -436,15 +413,15 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
                           : formatSignedCurrency(holdingProfit)
                         : "—"}
                     </p>
-                  </button>
+                  </Button>
                 </div>
               </div>
             </CardContent>
           </Card>
         </section>
 
-        <section className="px-1.5 pb-1">
-          <Card className="rounded-xl border-[#e2e7ff]/40">
+        <section className="px-3 py-1.5">
+          <Card>
             <CardContent className="p-0">
               <div className="flex border-b border-[#e2e7ff]/20">
                 <div className="flex-1 px-4 py-3">
@@ -473,35 +450,26 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
                 </div>
               </div>
               <div className="px-4 pt-3 pb-4">
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <p className="m-0 text-xs font-bold uppercase tracking-wider text-[#747781]">净值走势</p>
-                  <div className="flex max-w-full gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-                    {PERIOD_OPTIONS.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        className={`shrink-0 rounded-lg border px-3 py-1 text-[11px] font-bold ${
-                          period === item.key ? "border-[#a9c3ff] bg-[#dce8ff] text-[#0f2c66]" : "border-transparent text-[#747781] hover:bg-[#f2f3ff]"
-                        }`}
-                        onClick={() => setPeriod(item.key)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="typo-body-strong">净值走势</h2>
+                  {hasHolding && holdingCost != null && (
+                    <span className="flex items-center gap-1.5 text-xs text-slate-600">
+                      <span className="w-4 border-t-2 border-dashed border-amber-600" />
+                      当前持仓成本 {holdingCost.toFixed(4)}
+                    </span>
+                  )}
                 </div>
+                <SegmentedControl label="净值周期" value={period} onChange={setPeriod} options={PERIOD_OPTIONS} />
                 {officialNavSeriesLoading && !officialNavSeries.length ? (
                   <div className="space-y-3 py-2">
                     <div className="h-4 w-20 animate-pulse rounded bg-[#eef2fa]" />
                     <div className="h-[180px] animate-pulse rounded-lg bg-[#f6f8fc]" />
                   </div>
                 ) : (
-                  <AreaChart
+                  <SeriesChart
                     data={filteredPoints}
-                    color="#2f5ce0"
-                    showGrid
-                    showYAxis
-                    height={200}
+                    precision={4}
+                    lines={[{ key: "value", name: "净值", color: "#2563d9", reference: hasHolding ? holdingCost : null, referenceColor: "#d97706" }]}
                   />
                 )}
               </div>
@@ -512,7 +480,7 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
         <section className="border-b border-[#e2e7ff] py-3">
           <div className="mb-2 flex items-center justify-between px-3">
             <h2 className="typo-section-title">前十重仓股</h2>
-            <span className="text-[10px] font-normal text-[#747781]">{fund.holdingsReportDate ? `披露日 ${fund.holdingsReportDate}` : "截至最近披露"}</span>
+            <span className="text-[11px] font-normal text-[#747781]">{fund.holdingsReportDate ? `披露日 ${fund.holdingsReportDate}` : "截至最近披露"}</span>
           </div>
           <div className="px-1.5">
             {archiveLoading && !holdingPieData.length ? (
@@ -536,7 +504,7 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
         <section className="pt-3 bg-white">
           <div className="mb-2 flex items-center justify-between px-3">
             <h2 className="typo-section-title">历史成交</h2>
-            <Link href={`/history?fund=${fund.code}`} className="inline-flex items-center gap-1 text-[10px] font-normal text-[#24467c]">
+            <Link href={`/history?fund=${fund.code}`} className="inline-flex items-center gap-1 text-[11px] font-normal text-[#24467c]">
               查看全部
               <ChevronRight size={12} />
             </Link>
@@ -558,12 +526,12 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
                       </div>
                       <div className="min-w-0">
                         <p className="m-0 text-xs font-normal">{isBuy ? "加仓" : "减仓"}</p>
-                        <p className="m-0 mt-0.5 truncate text-[10px] text-[#747781]">{item.date}</p>
+                        <p className="m-0 mt-0.5 truncate text-[11px] text-[#747781]">{item.date}</p>
                       </div>
                     </div>
                     <div className="text-right">
                           <p className={`m-0 text-sm font-normal tabular-nums ${isBuy ? "text-[#005bc0]" : "text-[#8c4f39]"}`}>{formatSignedCurrency(isBuy ? amount : -amount)}</p>
-                      <p className="m-0 mt-0.5 text-[10px] text-[#747781]">净值: {Number(item.price).toFixed(4)}</p>
+                      <p className="m-0 mt-0.5 text-[11px] text-[#747781]">净值: {Number(item.price).toFixed(4)}</p>
                     </div>
                   </article>
                 );
@@ -612,22 +580,22 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
           <span className="text-[11px]">编辑持仓</span>
         </Link>
         {hasHolding ? (
-          <button type="button" className="bottom-nav__item text-slate-600" onClick={() => setClearModalOpen(true)}>
+          <Button variant="outline" style={{ border: 0, backgroundColor: "transparent", color: "#475569" }} className="bottom-nav__item p-0" onClick={() => setClearModalOpen(true)}>
             <Trash2 size={18} />
             <span className="text-[11px]">清空持仓</span>
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="outline" style={{ border: 0, backgroundColor: "transparent", color: "#475569" }}
             disabled={navActionLoading}
-            className="bottom-nav__item text-slate-600"
+            className="bottom-nav__item p-0"
             onClick={() => {
               void handleToggleListMembership();
             }}
           >
             {isInList ? <CircleMinus size={18} /> : <CirclePlus size={18} />}
             <span className="text-[11px]">{isInList ? "移除持仓列表" : "添加到持仓列表"}</span>
-          </button>
+          </Button>
         )}
       </SecondaryBottomNav>
 

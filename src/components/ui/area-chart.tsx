@@ -105,7 +105,7 @@ export function AreaChart({
             content={
               <ChartTooltipContent
                 indicator="line"
-                labelFormatter={(label: string) => label}
+                labelFormatter={(label) => label}
                 formatter={(value) => (typeof value === "number" ? value.toFixed(4) : value)}
               />
             }

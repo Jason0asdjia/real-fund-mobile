@@ -1,4 +1,4 @@
-import type { ValuationPoint } from "@/lib/types";
+import type { FundSnapshot, ValuationPoint } from "@/lib/types";
 
 export const VALUATION_TIMESERIES_KEY = "real-fund-mobile:valuation-timeseries";
 const MAX_POINTS = 240;
@@ -65,22 +65,28 @@ export const clearValuationSeries = (code: string) => {
   writeStore(current);
 };
 
-export const recordValuation = (code: string, payload: { gsz?: number | null; gztime?: string | null }) => {
-  const nextValue = Number(payload.gsz);
-  const gztime = payload.gztime;
-  if (!Number.isFinite(nextValue) || !gztime) return readStore()[code] || [];
+type Quote = Pick<FundSnapshot, "code" | "gsz" | "gztime">;
 
-  const date = gztime.slice(0, 10);
-  const time = gztime.slice(11, 16);
-  const point = { time, value: nextValue, date };
+export const recordValuations = (quotes: Iterable<Quote>) => {
   const all = readStore();
-  const existing = Array.isArray(all[code]) ? all[code] : [];
-
-  const merged = [...existing.filter((item) => !(item.date === date && item.time === time)), point]
-    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
-    .slice(-MAX_POINTS);
-
-  all[code] = merged;
-  writeStore(all);
-  return merged;
+  let changed = false;
+  for (const { code, gsz, gztime } of quotes) {
+    if (gsz == null || !Number.isFinite(gsz) || !gztime) continue;
+    const date = gztime.slice(0, 10);
+    const time = gztime.slice(11, 16);
+    const existing = all[code] ?? [];
+    const index = existing.findIndex((item) => item.date === date && item.time === time);
+    if (index >= 0 && existing[index].value === gsz) continue;
+    if (index >= 0) existing.splice(index, 1);
+    existing.push({ date, time, value: gsz });
+    all[code] = existing
+      .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+      .slice(-MAX_POINTS);
+    changed = true;
+  }
+  if (changed) writeStore(all);
+  return all;
 };
+
+export const recordValuation = (code: string, payload: Omit<Quote, "code">) =>
+  recordValuations([{ code, ...payload }])[code] ?? [];

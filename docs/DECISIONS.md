@@ -24,6 +24,7 @@
 
 - 页面应消费状态并调用共享刷新动作，而不是创建独立定时器。
 - 新增数据刷新行为必须遵守 `src/lib/fund-api.ts` 中的数据源限流和超时规则。
+- 估值缓存命中时跳过排队，官方净值与批量估值源查询并行。同轮结果分批合并到持仓和估值序列，历史预热让位于当前报价。
 
 ## D003 - 业务时间统一走 `time.ts`
 
@@ -101,9 +102,9 @@
 - 新增或重构 `*.md` 时，应优先使用中文标题、中文段落和中文列表项。
 - 如果引用外部英文资料，可保留原文链接或短语，但必须用中文解释其项目语义。
 
-## D009 - 卡片组件统一使用 shadcn Card
+## D009 - 移动端页面与 shadcn Card
 
-决策：项目中的卡片容器统一使用 `src/components/ui/card.tsx`（shadcn Card 组件），不再手写临时卡片样式。
+决策：主页面复用 `MobilePage`、`PageHeader` 和系统字体，以浅灰背景、深蓝标题、白色圆角卡片组织内容，统一处理顶部安全区、底部导航和单滚动区。卡片容器统一使用 `src/components/ui/card.tsx`（shadcn Card 组件），不再手写临时卡片样式。
 
 原因：统一卡片模板可以保证圆角、边框、阴影和内边距策略在整个应用中一致，降低后续维护成本。
 
@@ -113,9 +114,11 @@
 - 外观差异通过 `className` 覆写，不另起裸 `div` 模拟卡片。
 - 如有特殊需求需要独立卡片样式，须在 `DECISIONS.md` 中记录例外理由。
 
-## D010 - 面积走势图统一使用 shadcn AreaChart
+## D010 - 走势图复用 shadcn Chart 和 Recharts
 
-决策：项目中净值走势图等面积图统一使用 `src/components/ui/area-chart.tsx`（基于 Recharts + shadcn Chart 封装），不再使用 `@ant-design/charts` 中的 `Area` 组件。
+决策：基金净值和指数折线图统一使用 `src/components/ui/series-chart.tsx`，基于 Recharts 3 的 `LineChart` 实现。`ReferenceLine` 显示当前持仓成本或区间 PE 中位数。净值图通过 `Tooltip` 查看报价，PE 图只在下方图例标注中位数。
+
+面积图统一使用 `src/components/ui/area-chart.tsx`（基于 Recharts + shadcn Chart 封装），不再使用 `@ant-design/charts` 中的 `Area` 组件。
 
 原因：统一图表组件可保证交互行为（tooltip、坐标轴、渐变填充）一致，同时复用 shadcn Chart 的深色模式与可访问性体系。Recharts 比 @ant-design/charts 更轻量、更易定制。
 
@@ -149,3 +152,9 @@
 - `src/lib/cloud-user-data.ts` 的 `coreState.funds` 需要同步 `code`、`name`、`dataSource`、`autoSource`。
 - `src/lib/fund-api.ts` 在预览、添加和刷新基金时，应依据基金自身估值源配置决定实时估值抓取链路。
 - `supabase/sql` 中需要配套 `gs_qdii`、`fund_best_source` 以及 `get_fund_best_source` RPC，供自动最佳源和 QDII 估值使用。
+
+## D013 - 指数估值与基金估值分离
+
+主导航第二项 `/market` 打开指数估值，原行情移至 `/market/quotes`，复用既有自选偏好。指数日线不参与持仓收益、交易结算和基金估值源选择。
+
+`/api/market-monitor` 代理公开数据。Vercel 定时任务在北京时间每日 19:05 请求近期数据。页面按 `state.refreshMs` 检查是否跨过 19 点，打开或恢复时检查 12 小时有效期，支持手动刷新。日线增量回看两周，按日期覆盖。各序列独立存入 IndexedDB，失败保留旧值，不占用持仓存储配额，也不进入云同步或用户备份。Service Worker 不缓存该接口。

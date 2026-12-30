@@ -12,6 +12,7 @@
 ## 关键文件
 
 - `fund-api.ts`：基金搜索/估值/历史净值请求、档案例程
+- `index-valuation.ts` 计算指数分位、窗口统计和持有胜率，`index-cache.ts` 管理各序列的 IndexedDB 缓存。
 - `market-api.ts`：行情指数、基金板块、7x24 快讯请求
 - `portfolio.ts`：持仓计算与统计（`buildRows`、`getHoldingMetrics`、格式化函数）
 - `storage.ts`：本地存储读写（`AppState` 持久化、标准化、设备 ID）

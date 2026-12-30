@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Filter, Loader2, Minus, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, Filter, Loader2, Minus, Plus, Search, Trash2 } from "lucide-react";
 
+import { MobilePage } from "@/components/ui/mobile-page";
+import { Card } from "@/components/ui/card";
 import { useAppState } from "@/components/app-provider";
-import { Button } from "@/components/ui/button";
+import { Button, CloseButton } from "@/components/ui/button";
 import { fetchFundPreviewData } from "@/lib/fund-api";
 import type { FundSnapshot, SearchFundResult } from "@/lib/types";
 
@@ -39,14 +41,6 @@ export default function DiscoverPage() {
   const [addingCode, setAddingCode] = useState<string | null>(null);
   const [removeConfirmCode, setRemoveConfirmCode] = useState<string | null>(null);
   const latestSearchTokenRef = useRef(0);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    document.body.classList.add("app-page-self-scroll");
-    return () => {
-      document.body.classList.remove("app-page-self-scroll");
-    };
-  }, []);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -143,37 +137,17 @@ export default function DiscoverPage() {
     let active = true;
     setResultLoadingCodes(Object.fromEntries(results.map((item) => [item.code, true])));
 
-    const loadSnapshots = async () => {
-      const fetched = await Promise.allSettled(
-        results.map(async (item) => {
-          const targetCode = item.resolvedCode || item.code;
-          const existing = state.funds.find((fund) => fund.code === targetCode);
-          if (existing) return [item.code, existing] as const;
-          const snapshot = await fetchFundPreviewData(targetCode, { code: targetCode, name: item.name });
-          return [item.code, snapshot] as const;
-        }),
-      );
-
-      if (!active) return;
-
-      const nextSnapshots = fetched.reduce<Record<string, FundSnapshot>>((acc, result) => {
-        if (result.status === "fulfilled") {
-          const [code, snapshot] = result.value;
-          acc[code] = snapshot;
-        }
-        return acc;
-      }, {});
-
-      setResultSnapshots(nextSnapshots);
-      setResultLoadingCodes(
-        results.reduce<Record<string, boolean>>((acc, item) => {
-          acc[item.code] = !nextSnapshots[item.code];
-          return acc;
-        }, {}),
-      );
-    };
-
-    void loadSnapshots();
+    for (const item of results) {
+      const targetCode = item.resolvedCode || item.code;
+      if (state.funds.some((fund) => fund.code === targetCode)) continue;
+      void fetchFundPreviewData(targetCode, { code: targetCode, name: item.name })
+        .then((snapshot) => {
+          if (active) setResultSnapshots((previous) => ({ ...previous, [item.code]: snapshot }));
+        })
+        .catch(() => {
+          if (active) setResultLoadingCodes((previous) => ({ ...previous, [item.code]: false }));
+        });
+    }
 
     return () => {
       active = false;
@@ -181,11 +155,8 @@ export default function DiscoverPage() {
   }, [results, state.funds]);
 
   return (
-    <div
-      className="-mx-3 -mt-4 flex flex-col gap-0 overflow-hidden bg-white text-[#131b2e] md:-mx-4 md:-mt-4"
-      style={{ height: "calc(100svh - var(--bottom-nav-total-height))" }}
-    >
-      <header className="shrink-0 overflow-hidden border-b border-[#f0f2f7] bg-white px-4 py-3">
+    <MobilePage>
+      <header className="shrink-0 px-3 py-3">
         <div className="flex items-center gap-2">
           <span
             role="link"
@@ -202,7 +173,7 @@ export default function DiscoverPage() {
           >
             <ArrowLeft size={18} strokeWidth={2.2} />
           </span>
-          <label className="flex min-h-9 flex-1 items-center gap-2 rounded-md border border-[#e5e8f0] bg-[#f5f7fb] px-2.5">
+          <label className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5">
             <Search size={14} className="shrink-0 text-[#8a93a4]" />
             <input
               value={keyword}
@@ -213,38 +184,30 @@ export default function DiscoverPage() {
               style={{ fontSize: 16 }}
             />
             {keyword ? (
-              <button
-                type="button"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#8a93a4]"
-                onClick={() => setKeyword("")}
-                aria-label="清空搜索"
-              >
-                <X size={14} />
-              </button>
+              <CloseButton onClick={() => setKeyword("")} label="清空搜索" />
             ) : null}
           </label>
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-[calc(var(--bottom-nav-total-height)+0.7rem)]">
-        <section className="shrink-0 px-4 py-4">
+      <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-4">
+        <Card className="mx-3 mb-3 p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[10px] font-bold tracking-[0.14em] text-[#747781]">历史搜索</h2>
-            <button
-              type="button"
+            <h2 className="text-sm font-semibold text-[#747781]">{state.searchHistory.length ? "历史搜索" : "热门搜索"}</h2>
+            {state.searchHistory.length > 0 && <Button variant="outline" style={{ border: 0 }}
               onClick={clearSearchHistory}
               className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#9aa5bb] hover:bg-[#f2f4f8]"
               aria-label="清除历史搜索"
             >
-              <Trash2 size={13} />
-            </button>
+              <Trash2 size={16} />
+            </Button>}
           </div>
           <div className="grid grid-cols-3 gap-2">
             {popularSearches.map((item) => (
-              <button
+              <Button
                 key={item}
-                type="button"
-                className="min-w-0 rounded-[4px] border border-[#e5e8f0] bg-[#f5f7fb] px-2.5 py-1.5 text-[11px] font-medium text-[#4d5b74]"
+                variant="outline"
+                className="min-h-9 min-w-0 rounded-lg px-2 text-xs font-medium"
                 onClick={() => {
                   setKeyword(item);
                   void handleSearch(item);
@@ -252,15 +215,15 @@ export default function DiscoverPage() {
                 title={item}
               >
                 <span className="block truncate">{item}</span>
-              </button>
+              </Button>
             ))}
           </div>
-        </section>
+        </Card>
 
         {showResultLayer ? (
-          <section className="bg-white">
+          <Card className="mx-3 overflow-hidden">
             <div className="flex items-center justify-between border-y border-[#f0f2f7] bg-[#f9fafc] px-4 py-2">
-              <span className="text-[10px] font-bold tracking-[0.14em] text-[#747781]">{loading ? "搜索中" : `搜索结果 (${results.length})`}</span>
+              <span className="text-sm font-semibold text-[#747781]">{loading ? "搜索中" : `搜索结果 (${results.length})`}</span>
               <Filter size={14} className="text-[#9aa5bb]" />
             </div>
 
@@ -308,16 +271,16 @@ export default function DiscoverPage() {
                           </div>
                         ) : (
                           <>
-                            <p className={`text-[15px] font-bold ${Number.isFinite(change) ? (change >= 0 ? "text-[#0a8f63]" : "text-[#d43f3a]") : "text-[#747781]"}`}>
+                            <p className={`text-[15px] font-bold ${Number.isFinite(change) ? (change >= 0 ? "text-rose-600" : "text-emerald-700") : "text-[#747781]"}`}>
                               {Number.isFinite(change) ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}
                             </p>
                             <p className="text-[10px] text-[#9aa5bb]">净值: {Number.isFinite(nav) ? nav.toFixed(4) : "—"}</p>
                           </>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#dde2ec] bg-white text-[#5c677d]"
+                      <Button
+                        variant="outline"
+                        className="w-10 shrink-0 rounded-full p-0"
                         onClick={() => {
                           if (added) {
                             if (hasHolding(targetCode)) {
@@ -330,23 +293,23 @@ export default function DiscoverPage() {
                           void handleAddFund(item);
                         }}
                         disabled={adding}
-                        aria-label={added ? "查看基金" : "加入基金"}
+                        aria-label={added ? "移除基金" : "加入基金"}
                       >
                         {adding ? <Loader2 size={14} className="animate-spin" /> : added ? <Minus size={16} /> : <Plus size={16} />}
-                      </button>
+                      </Button>
                     </div>
                     </article>
                   );
                 })}
             </div>
-          </section>
+          </Card>
         ) : (
           <section className="px-4 pb-6 pt-10 text-center">
             <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full border border-[#edf1f8] bg-[#f8fafd] text-[#95a0b5]">
               <Search size={26} />
             </div>
-            <h2 className="text-base font-extrabold text-[#131b2e]">市场洞察</h2>
-            <p className="mx-auto mt-1 max-w-[240px] text-xs leading-5 text-[#747781]">搜索特定的基金代码以查看实时分类账分录和表现指标。</p>
+            <h2 className="text-base font-extrabold text-[#131b2e]">搜索基金</h2>
+            <p className="mx-auto mt-1 max-w-[240px] text-xs leading-5 text-[#747781]">输入基金名称或代码，查看净值并添加到持仓。</p>
           </section>
         )}
 
@@ -356,14 +319,7 @@ export default function DiscoverPage() {
               <div className="app-modal-sheet__grabber" />
               <div className="app-modal-sheet__header">
                 <h3 id="discover-remove-title" className="m-0 text-base font-bold text-[#131b2e]">该基金有持仓记录</h3>
-                <button
-                  type="button"
-                  onClick={() => setRemoveConfirmCode(null)}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#53617a] hover:bg-slate-100"
-                  aria-label="关闭弹窗"
-                >
-                  <X size={16} />
-                </button>
+                <CloseButton onClick={() => setRemoveConfirmCode(null)} />
               </div>
               <div className="app-modal-sheet__content">
                 <p id="discover-remove-desc" className="m-0 text-sm leading-6 text-[#4a5265]">
@@ -401,6 +357,6 @@ export default function DiscoverPage() {
           </div>
         ) : null}
       </main>
-    </div>
+    </MobilePage>
   );
 }

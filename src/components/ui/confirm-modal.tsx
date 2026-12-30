@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, CloseButton } from "@/components/ui/button";
 
 export type ConfirmModalProps = {
   open: boolean;
@@ -43,14 +42,7 @@ export function ConfirmModal({
         <div className="app-modal-sheet__grabber" />
         <div className="app-modal-sheet__header">
           <h3 className="m-0 text-base font-bold text-[#131b2e]">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#53617a] hover:bg-slate-100"
-            aria-label="关闭弹窗"
-          >
-            <X size={16} />
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="app-modal-sheet__content">
           {children}

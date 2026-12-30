@@ -20,12 +20,15 @@
 - `portfolio/[code]/sell/page.tsx`：基金减仓
 - `portfolio/[code]/manage/page.tsx`：持仓管理
 - `discover/page.tsx`：基金搜索、预览、添加
-- `market/page.tsx`：指数、板块、快讯
+- `market/page.tsx`：指数估值、定投参考和历史胜率
+- `market/quotes/page.tsx`：自选指数、板块、快讯
 - `history/page.tsx`：交易历史筛选页
 - `settings/page.tsx`：刷新频率、演示数据、备份导入导出、手动云同步、账户信息
 - `dashboard/page.tsx`：旧驾驶舱页面，代码保留但不在当前主导航
 
 ## API 路由
+
+- `api/market-monitor/route.ts` 读取中证指数日线和蛋卷基金沪深300周频 PB，支持近期增量和定时预热。
 
 - `api/fund-archives/route.ts`：代理东财 `FundArchivesDatas.aspx` 接口，支持 `jjcc`（基金持仓）和 `jbgk`（基本概况）两种档案类型，对上游 HTMLP 格式做内容解析后返回 JSON
 

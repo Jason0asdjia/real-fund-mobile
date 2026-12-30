@@ -5,7 +5,7 @@
 ## 项目简介
 
 - `mobile-first`，主视口按约 375px 设计
-- 核心导航：持仓总览 / 发现 / 行情中心 / 交易历史 / 个人中心
+- 核心导航为持仓、估值、历史和设置。持仓页可搜索基金，估值页可进入行情中心。
 - 支持 PWA（主屏启动、离线页、Service Worker）
 - 保留基金场景核心能力：搜索、估值、净值回退、持仓收益计算、缓存策略、云端同步
 
@@ -67,6 +67,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=你的anon公钥
 
 ```bash
 npm run lint
+npm test
 npm run build
 ```
 

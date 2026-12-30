@@ -5,20 +5,20 @@ import { AppShell } from "@/components/app-shell";
 import { AuthProvider } from "@/components/auth-provider";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 
-import "antd/dist/reset.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Real Fund Mobile",
-  description: "A mobile-first real-time fund tracker built with Next.js App Router.",
+  description: "基金持仓、净值与指数估值跟踪",
   applicationName: "Real Fund Mobile",
+  appleWebApp: { capable: true, title: "Real Fund", statusBarStyle: "default" },
   manifest: "/manifest.webmanifest",
   formatDetection: {
     telephone: false,
   },
   icons: {
     icon: "/icon.svg",
-    apple: "/icon.svg",
+    apple: "/apple-touch-icon.png",
     shortcut: "/icon.svg",
   },
 };
@@ -28,7 +28,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f7fb" },
+    { media: "(prefers-color-scheme: light)", color: "#f4f6fa" },
     { media: "(prefers-color-scheme: dark)", color: "#0f1115" },
   ],
 };

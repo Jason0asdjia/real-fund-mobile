@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Repeat2 } from "lucide-react";
+import { Repeat2 } from "lucide-react";
 import { DatePicker } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import dayjs from "dayjs";
 import { flushSync } from "react-dom";
 
+import { BackButton, Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { useAppState } from "@/components/app-provider";
 import { SecondaryBottomNav } from "@/components/ui/secondary-bottom-nav";
 import { getHoldingMetrics } from "@/lib/portfolio";
@@ -166,14 +168,11 @@ export function FundManageView({ code, onBack, asModal = false, redirectOnConfir
 
   if (!fund) {
     return (
-      <div className={asModal ? "detail-page bg-white text-[#131b2e]" : "-mx-3 -mt-4 flex h-[100dvh] flex-col overflow-hidden bg-white text-[#131b2e] md:-mx-4 md:-mt-4"}>
+      <div className={asModal ? "detail-page bg-white text-[#131b2e]" : "-mx-3 -mt-4 flex h-[var(--app-height)] flex-col overflow-hidden bg-white text-[#131b2e] md:-mx-4 md:-mt-4"}>
         <header className="border-b border-[#e2e7ff] bg-white">
           <div className="flex h-12 items-center justify-between px-3">
             {onBack ? (
-              <button type="button" className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm font-normal text-[#24467c]" onClick={onBack}>
-                <ChevronLeft size={16} />
-                返回
-              </button>
+              <BackButton onClick={onBack} />
             ) : (
               <span />
             )}
@@ -235,45 +234,38 @@ export function FundManageView({ code, onBack, asModal = false, redirectOnConfir
     <div
       className={
         asModal
-          ? "detail-page flex h-[100dvh] flex-col overflow-hidden bg-white text-[#131b2e]"
-          : "-mx-3 -mt-4 flex h-[100dvh] flex-col overflow-hidden bg-white text-[#131b2e] md:-mx-4 md:-mt-4"
+          ? "detail-page flex h-[var(--app-height)] flex-col overflow-hidden bg-white text-[#131b2e]"
+          : "-mx-3 -mt-4 flex h-[var(--app-height)] flex-col overflow-hidden bg-white text-[#131b2e] md:-mx-4 md:-mt-4"
       }
     >
       <header className="z-20 shrink-0 border-b border-[#e2e7ff] bg-white">
         <div className="relative min-h-12 px-3 py-1">
           {onBack ? (
-            <button
-              type="button"
-              className="absolute left-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-md px-1 py-0.5 text-sm font-normal text-[#24467c]"
-              onClick={onBack}
-            >
-              <ChevronLeft size={16} />
-              返回
-            </button>
+            <BackButton onClick={onBack} className="absolute left-3 top-1/2 -translate-y-1/2" />
           ) : (
             <span />
           )}
-          <div className="mx-auto max-w-[calc(100%-7.5rem)] px-8 text-center">
+          <div className="mx-auto max-w-[calc(100%-7.5rem)] px-1 text-center">
             <h1 className="typo-fund-header-title">{fund.name}</h1>
             <p className="typo-fund-header-code">{fund.code}</p>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-[calc(var(--bottom-nav-total-height)+0.7rem)]">
-        <section className="border-b border-[#e2e7ff] px-3 py-4">
+      <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain space-y-3 bg-[var(--page-bg)] p-3 pb-[calc(var(--bottom-nav-total-height)+0.7rem)]">
+        <Card className="p-3">
             <div className="mb-2 flex items-center justify-between">
               <span className="block text-[length:var(--type-body-size)] font-medium tracking-[0.12em] text-[#747781]">{mode === "amount" ? "当前持仓" : "当前份额"}</span>
               <div className="flex items-center gap-2 rounded-lg border border-[#e2e7ff] bg-[#f8f9ff] p-1">
                 <span className="block text-[length:var(--type-body-size)] font-medium text-[#747781]">{mode === "amount" ? "CNY" : "SHARE"}</span>
-                <button
-                  type="button"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#d5dbea] bg-white text-[#24467c]"
+                <Button
+                  variant="outline"
+                  className="min-h-9 w-9 rounded-full p-0"
                   onClick={handleToggleMode}
                   aria-label="切换金额和份额"
                 >
-                  <Repeat2 size={12} />
-                </button>
+                  <Repeat2 size={16} />
+                </Button>
               </div>
             </div>
             <div className="relative">
@@ -287,9 +279,9 @@ export function FundManageView({ code, onBack, asModal = false, redirectOnConfir
                 style={{ fontSize: "var(--type-metric-strong)", fontWeight: 700 }}
               />
             </div>
-        </section>
+        </Card>
 
-        <section className="divide-y divide-[#e2e7ff]">
+        <Card className="divide-y divide-slate-200">
           <div className="grid grid-cols-2 gap-3">
             <label className="col-span-2 border-b border-[#d5dbea] px-3 py-4">
               <div className="flex items-center justify-between">
@@ -304,20 +296,22 @@ export function FundManageView({ code, onBack, asModal = false, redirectOnConfir
                 />
               </div>
               <div className="mt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  className={`inline-flex items-center rounded-md border px-2.5 py-1 text-[11px] font-medium ${inputProfit != null && inputProfit >= 0 ? "border-[#bfd4ff] bg-[#edf4ff] text-[#005bc0]" : "border-[#d5dbea] bg-white text-[#24467c]"}`}
+                <Button
+                  variant="outline"
+                  aria-pressed={inputProfit != null && inputProfit >= 0}
+                  className="min-h-9 rounded-lg px-2.5 text-xs aria-pressed:ring-2 aria-pressed:ring-blue-500"
                   onClick={() => applyProfitSign("positive")}
                 >
                   盈利 +
-                </button>
-                <button
-                  type="button"
-                  className={`inline-flex items-center rounded-md border px-2.5 py-1 text-[11px] font-medium ${inputProfit != null && inputProfit < 0 ? "border-[#ffc9c9] bg-[#fff1f1] text-red-600" : "border-[#d5dbea] bg-white text-[#24467c]"}`}
+                </Button>
+                <Button
+                  variant="outline"
+                  aria-pressed={inputProfit != null && inputProfit < 0}
+                  className="min-h-9 rounded-lg px-2.5 text-xs aria-pressed:ring-2 aria-pressed:ring-blue-500"
                   onClick={() => applyProfitSign("negative")}
                 >
                   亏损 -
-                </button>
+                </Button>
               </div>
             </label>
             <label className="col-span-2 flex items-center justify-between border-b border-[#d5dbea] px-3 py-4">
@@ -334,9 +328,9 @@ export function FundManageView({ code, onBack, asModal = false, redirectOnConfir
                 />
              </label>
           </div>
-        </section>
+        </Card>
 
-        <section className="divide-y divide-[#e2e7ff]">
+        <Card className="divide-y divide-slate-200">
           <div className="flex items-center justify-between px-3 py-4">
             <div>
               <span className="block text-[length:var(--type-body-size)] font-medium tracking-[0.12em] text-[#747781]">最新净值</span>
@@ -354,18 +348,18 @@ export function FundManageView({ code, onBack, asModal = false, redirectOnConfir
             <span className="block text-[length:var(--type-body-size)] font-medium tracking-[0.12em] text-[#747781]">持有天数</span>
             <span className="block typo-body-strong tabular-nums">{holdingDays == null ? "—" : `${holdingDays} 天`}</span>
           </div>
-        </section>
+        </Card>
 
       </main>
 
       <SecondaryBottomNav listClassName="grid-cols-1">
-          <button
+          <Button
             type="button"
             onClick={handleConfirm}
-            className="bottom-nav__item rounded-lg text-sm font-semibold text-[#131b2e]"
+            className="min-h-11 w-full"
           >
             <span>确认修改</span>
-          </button>
+          </Button>
       </SecondaryBottomNav>
     </div>
   );

@@ -6,7 +6,8 @@
     "dev": "cross-env WATCHPACK_POLLING=true NEXT_WEBPACK_USEPOLLING=1 next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@ant-design/charts": "^2.6.7",
@@ -20,7 +21,8 @@
     "next": "^14.2.25",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "recharts": "^2.15.4",
+    "react-is": "^18.3.1",
+    "recharts": "^3.10.1",
     "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
@@ -33,6 +35,7 @@
     "eslint-config-next": "^14.2.25",
     "postcss": "^8.4.31",
     "tailwindcss": "^4.2.2",
+    "tsx": "^4.23.18",
     "typescript": "^5.7.3"
   },
   "engines": {
