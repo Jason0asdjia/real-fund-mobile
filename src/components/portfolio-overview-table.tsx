@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, type ReactNode, type RefObject } from "react";
 
+import { glidePosition, releaseVelocity, sampleVelocity } from "@/lib/scroll-momentum";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -72,13 +73,28 @@ export function PortfolioOverviewTable({
     let start: { x: number; y: number; left: number } | null = null;
     let axis: "x" | "y" | null = null;
 
+    let lastX = 0;
+    let lastTime = 0;
+    let velocity = 0;
+    let frame: number | null = null;
+
+    const stop = () => {
+      if (frame != null) cancelAnimationFrame(frame);
+      frame = null;
+      start = null;
+      axis = null;
+      velocity = 0;
+    };
+
     const onStart = (event: TouchEvent) => {
+      stop();
       const touch = event.touches[0];
       const sticky = event.target instanceof Element && event.target.closest("[data-sticky-fund-cell]");
       start = event.touches.length === 1 && !sticky && table.scrollWidth > table.clientWidth
         ? { x: touch.clientX, y: touch.clientY, left: table.scrollLeft }
         : null;
-      axis = null;
+      lastX = touch.clientX;
+      lastTime = event.timeStamp;
     };
 
     // 纵向滚动及惯性由浏览器处理。横向手势只移动列，接近 45° 时优先上下浏览。
@@ -93,12 +109,45 @@ export function PortfolioOverviewTable({
       if (axis === "x" && event.cancelable) {
         event.preventDefault();
         table.scrollLeft = start.left - dx;
+        const x = event.touches[0].clientX;
+        velocity = sampleVelocity(velocity, lastX - x, event.timeStamp - lastTime);
+        lastX = x;
+        lastTime = event.timeStamp;
       }
+    };
+
+    const onEnd = (event: TouchEvent) => {
+      const speed = axis === "x" && !event.touches.length
+        ? releaseVelocity(velocity, event.timeStamp - lastTime)
+        : 0;
+      stop();
+      if (!speed) return;
+
+      const origin = table.scrollLeft;
+      const started = performance.now();
+      const max = table.scrollWidth - table.clientWidth;
+      const advance = (now: number) => {
+        const { left, done } = glidePosition(origin, speed, now - started, max);
+        table.scrollLeft = left;
+        frame = done ? null : requestAnimationFrame(advance);
+      };
+      frame = requestAnimationFrame(advance);
     };
 
     table.addEventListener("touchstart", onStart, { passive: true });
     table.addEventListener("touchmove", onMove, { passive: false });
+    table.addEventListener("touchend", onEnd);
+    table.addEventListener("touchcancel", stop);
+    table.addEventListener("wheel", stop, { passive: true });
+    document.addEventListener("pointerdown", stop, true);
+    document.addEventListener("visibilitychange", stop);
     return () => {
+      stop();
+      document.removeEventListener("visibilitychange", stop);
+      document.removeEventListener("pointerdown", stop, true);
+      table.removeEventListener("wheel", stop);
+      table.removeEventListener("touchcancel", stop);
+      table.removeEventListener("touchend", onEnd);
       table.removeEventListener("touchstart", onStart);
       table.removeEventListener("touchmove", onMove);
     };
