@@ -33,7 +33,6 @@ const pingzhongdataCache = new Map<string, CachedData<PingzhongdataSnapshot>>();
 const sourceLastRequestAt = new Map<keyof typeof SOURCE_MIN_INTERVAL_MS, number>();
 const sourceQueue = new Map<keyof typeof SOURCE_MIN_INTERVAL_MS, Promise<void>>();
 const estimateInFlight = new Map<string, Promise<FundSnapshot>>();
-const previewInFlight = new Map<string, Promise<FundSnapshot>>();
 const fullInFlight = new Map<string, Promise<FundSnapshot>>();
 const archiveInFlight = new Map<string, Promise<FundSnapshot>>();
 const historicalNavSeriesSessionCache = new Map<string, CachedData<Array<{ date: string; nav: number }>>>();
@@ -1388,28 +1387,49 @@ const fetchFundValuationAutomatically = async (
   throw lastError ?? new Error(`Unable to fetch valuation for ${code}`);
 };
 
-export const fetchFundPreviewData = async (code: string, previousFund?: FundSnapshot | null): Promise<FundSnapshot> => {
-  return withInFlightDedup(previewInFlight, code, async () => {
-    const autoSource = previousFund?.autoSource !== false;
-    const sourceId = await fetchFundBestSource(code).catch(() => null);
-    const estimate = await fetchFundValuationAutomatically(code, previousFund, "interactive", sourceId);
-    const preview = {
-      ...(previousFund || {}),
-      ...estimate,
-      code,
-      name: estimate.name || previousFund?.name || code,
-      dataSource: resolveEstimateDataSource(estimate, sourceId ?? previousFund?.dataSource ?? 2),
-      autoSource,
-    };
-    return preview;
-  });
+// 搜索快照只供展示，不作为持仓的官方净值或交易结算依据。
+let selectedResult: CachedData<FundSnapshot> | undefined;
+
+export function rememberSearchFund(fund: FundSnapshot) {
+  selectedResult = { data: fund, ts: Date.now() };
+}
+
+export function readSearchFund(code: string) {
+  if (selectedResult?.data.code !== code || Date.now() - selectedResult.ts >= ESTIMATE_CACHE_MS) return null;
+  return selectedResult.data;
+}
+
+type PreviewRequest = {
+  preferred: Promise<1 | 2 | 3 | 4>;
+  estimate: Promise<FundSnapshot>;
 };
+const previews = new Map<string, CachedData<PreviewRequest>>();
+
+export function prepareFundPreview(code: string, name: string, sources?: Promise<Record<string, 1 | 2 | 3 | 4>>) {
+  const cached = previews.get(code);
+  if (cached && Date.now() - cached.ts < ESTIMATE_CACHE_MS) return cached.data;
+  const preferred = Promise.resolve(sources).then(async (batch) =>
+    batch?.[code] ?? await fetchFundBestSource(code).catch(() => null) ?? 2,
+  );
+  const estimate = preferred.then((source) =>
+    fetchFundValuationAutomatically(code, { code, name }, "interactive", source),
+  );
+  const data = { preferred, estimate };
+  previews.delete(code);
+  previews.set(code, { data, ts: Date.now() });
+  if (previews.size > 32) previews.delete(previews.keys().next().value!);
+  void estimate.catch(() => {
+    if (previews.get(code)?.data === data) previews.delete(code);
+  });
+  return data;
+}
 
 export const fetchFundBaseData = async (
   code: string,
   previousFund?: FundSnapshot | null,
   mode: RequestMode = "throttled",
   preferredSourceOverride?: 1 | 2 | 3 | 4 | null | Promise<1 | 2 | 3 | 4 | null>,
+  previewEstimate?: Promise<FundSnapshot>,
 ): Promise<FundSnapshot> => {
   const skipOfficialRefresh = shouldSkipOfficialRefresh(previousFund);
   const previousOfficial = skipOfficialRefresh ? buildOfficialQuoteFromPreviousFund(previousFund) : null;
@@ -1422,7 +1442,7 @@ export const fetchFundBaseData = async (
 
   const [officialResult, estimate] = await Promise.allSettled([
     previousOfficial ? Promise.resolve(previousOfficial) : fetchOfficialQuoteWithFallback(code, mode),
-    preferred.then((source) => fetchFundValuationAutomatically(code, previousFund, estimatePriority, source)),
+    previewEstimate ?? preferred.then((source) => fetchFundValuationAutomatically(code, previousFund, estimatePriority, source)),
   ]);
   const preferredSource = await preferred;
 
@@ -1646,6 +1666,14 @@ export const fetchFundArchiveData = async (
   });
 };
 
+export function readSearchNav(code: string, info?: { FCODE?: string; DWJZ?: unknown; FSRQ?: string }) {
+  if (!info || info.FCODE !== code || typeof info.FSRQ !== "string") return;
+  if (typeof info.DWJZ !== "string" && typeof info.DWJZ !== "number") return;
+  const nav = toFiniteNumber(info.DWJZ);
+  const date = normalizeDate(info.FSRQ);
+  if (date && nav != null && nav > 0) return { date, value: String(nav) };
+}
+
 export const searchFunds = async (keyword: string, mode: RequestMode = "throttled"): Promise<SearchFundResult[]> => {
   const query = keyword.trim();
   if (!query) return [];
@@ -1655,6 +1683,17 @@ export const searchFunds = async (keyword: string, mode: RequestMode = "throttle
   const url = `https://fundsuggest.eastmoney.com/FundSearch/api/FundSearchAPI.ashx?m=1&key=${encodeURIComponent(query)}&callback=${callbackName}&_=${Date.now()}`;
 
   return runWithSourceInterval("eastmoneySearch", () => new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      delete (window as any)[callbackName];
+      script.remove();
+    };
+    const fail = () => {
+      cleanup();
+      reject(new Error("搜索暂不可用，请稍后重试"));
+    };
+    const timeout = window.setTimeout(fail, FUND_GZ_TIMEOUT_MS);
     (window as any)[callbackName] = (data: any) => {
       const results = Array.isArray(data?.Datas)
         ? data.Datas.filter((item: any) => item.CATEGORY === 700 || item.CATEGORY === "700" || item.CATEGORYDESC === "基金")
@@ -1664,25 +1703,18 @@ export const searchFunds = async (keyword: string, mode: RequestMode = "throttle
               name: item.NAME || item.SHORTNAME || item.CODE,
               shortName: item.SHORTNAME || "",
               category: item.CATEGORYDESC || "",
-              fundType: item.FTYPE || "",
+              fundType: item.FTYPE || item.FundBaseInfo?.FTYPE || "",
+              recentNav: readSearchNav(item.BACKCODE || item.CODE, item.FundBaseInfo),
               spell: item.PINYIN || "",
             }))
         : [];
-      delete (window as any)[callbackName];
+      cleanup();
       resolve(results);
     };
 
-    const script = document.createElement("script");
     script.src = url;
     script.async = true;
-    script.onload = () => {
-      if (document.body.contains(script)) document.body.removeChild(script);
-    };
-    script.onerror = () => {
-      if (document.body.contains(script)) document.body.removeChild(script);
-      delete (window as any)[callbackName];
-      reject(new Error("Fund search failed"));
-    };
+    script.onerror = fail;
     document.body.appendChild(script);
   }), mode);
 };

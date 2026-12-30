@@ -45,6 +45,7 @@ export type SearchFundResult = {
   category?: string;
   fundType?: string;
   spell?: string;
+  recentNav?: { date: string; value: string };
 };
 
 export type FundHoldingStock = {

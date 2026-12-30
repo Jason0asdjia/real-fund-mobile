@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from "@/components/auth-provider";
 import { buildCloudPayloadFromState, createCloudPayload, fetchCloudUserData, fetchCloudUserMeta, hasMeaningfulCloudData, hydrateAppStateFromCloudPayload, mergeCloudPayloads, upsertCloudUserData } from "@/lib/cloud-user-data";
 import { fetchFundArchiveData, fetchFundBaseData, fetchFundHistoricalNavSeries, fetchFundsBestSources, searchFunds } from "@/lib/fund-api";
-import { applyConfirmedTransactionsToHolding, getTransactionConfirmDateInMarket, isTransactionConfirmedInMarket } from "@/lib/portfolio";
+import { orderFunds, applyConfirmedTransactionsToHolding, getTransactionConfirmDateInMarket, isTransactionConfirmedInMarket } from "@/lib/portfolio";
 import { APP_STATE_KEY, bumpAppStateVersion, computeAppStateContentHash, defaultAppState, loadAppState, markAppStateSynced, normalizeAppState, saveAppState, syncDataVersionFloor } from "@/lib/storage";
 import { formatLocalTimestamp, isEstimateTimestampDisplayable, isEstimateTimestampUsable, MARKET_OPEN_MINUTES, nowInMarket } from "@/lib/time";
 import type { AppState, FundHolding, FundSnapshot, FundTransaction, SearchFundResult, ValuationPoint } from "@/lib/types";
@@ -30,6 +30,7 @@ type AppContextValue = {
   recordSearchHistory: (keyword: string) => void;
   addFund: (input: SearchFundResult) => Promise<FundSnapshot | null>;
   refreshFunds: (mode?: "auto" | "manual") => Promise<void>;
+  reorderFunds: (codes: string[]) => void;
   removeFund: (code: string) => void;
   clearHolding: (code: string) => void;
   updateHolding: (code: string, next: FundHolding) => void;
@@ -1556,6 +1557,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [applyUserDataMutation]);
 
+  const reorderFunds = useCallback((codes: string[]) => {
+    const next = applyUserDataMutation((current) => ({
+      ...current,
+      funds: orderFunds(current.funds, codes),
+    }));
+    persistRuntimeState(next);
+  }, [applyUserDataMutation, persistRuntimeState]);
+
   const removeFund = useCallback((code: string) => {
     applyUserDataMutation((current) => {
       const holdings = { ...current.holdings };
@@ -1952,6 +1961,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recordSearchHistory,
       addFund,
       refreshFunds,
+      reorderFunds,
       removeFund,
       clearHolding,
       updateHolding,
@@ -1993,6 +2003,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pushCloudConfigUploadOnly,
       refreshFunds,
       refreshing,
+      reorderFunds,
       removeFund,
       removeTransaction,
       updateTransaction,

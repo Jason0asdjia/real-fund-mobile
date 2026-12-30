@@ -1,23 +1,29 @@
 "use client";
 
-import { BackButton, Button } from "@/components/ui/button";
-
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Circle, CircleMinus, CirclePlus, PenSquare, Trash2 } from "lucide-react";
 
 import { useAppState } from "@/components/app-provider";
 import { SecondaryBottomNav } from "@/components/ui/secondary-bottom-nav";
+import { BackButton, Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SeriesChart } from "@/components/ui/series-chart";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { PieChart } from "@/components/ui/pie-chart";
-import { fetchFundArchiveData, fetchFundBaseData, fetchFundHistoricalNavSeries, fetchFundPreviewData } from "@/lib/fund-api";
+
+import { fetchFundArchiveData, fetchFundBaseData, fetchFundHistoricalNavSeries, prepareFundPreview, readSearchFund } from "@/lib/fund-api";
 import { formatCurrency, formatPercent, formatSignedCurrency, formatSignedPercent } from "@/lib/portfolio";
 import { isBeforeTradeCutoffInMarket, isEstimateTimestampDisplayable, isEstimateTimestampUsable, todayInMarket } from "@/lib/time";
 import type { FundSnapshot } from "@/lib/types";
+
+const SeriesChart = dynamic(() => import("@/components/ui/series-chart").then((m) => m.SeriesChart), {
+  loading: () => <div className="h-48" />,
+});
+const PieChart = dynamic(() => import("@/components/ui/pie-chart").then((m) => m.PieChart), {
+  loading: () => <div className="h-[220px]" />,
+});
 
 type FundDetailViewProps = {
   code: string;
@@ -62,12 +68,14 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
   const [showHoldingProfitPercent, setShowHoldingProfitPercent] = useState(false);
   const [officialNavSeries, setOfficialNavSeries] = useState<Array<{ date: string; nav: number }>>([]);
   const [officialNavSeriesLoading, setOfficialNavSeriesLoading] = useState(false);
-  const [remoteFund, setRemoteFund] = useState<FundSnapshot | null>(null);
-  const [remoteFundLoading, setRemoteFundLoading] = useState(false);
+  const [remoteFund, setRemoteFund] = useState<FundSnapshot | null>(() => readSearchFund(code));
+  const [archive, setArchive] = useState<FundSnapshot | null>(null);
+  const [remoteFundLoading, setRemoteFundLoading] = useState(true);
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [navActionLoading, setNavActionLoading] = useState(false);
   const fundFromState = state.funds.find((item) => item.code === code);
-  const fund = fundFromState || remoteFund;
+  const fund = fundFromState || (remoteFund?.code === code ? remoteFund : null);
+  const inPortfolio = !!fundFromState;
 
   useEffect(() => {
     if (asModal) return;
@@ -78,79 +86,41 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
   }, [asModal]);
 
   useEffect(() => {
-    if (fundFromState) {
-      setRemoteFund(null);
-      setRemoteFundLoading(false);
-      return;
-    }
-
+    if (inPortfolio) return;
     let active = true;
+    const seed = readSearchFund(code);
+    const name = seed?.name ?? code;
+    setRemoteFund(seed);
     setRemoteFundLoading(true);
-
-    const loadFund = async () => {
-      let previewName = code;
-
-      try {
-        const preview = await fetchFundPreviewData(code, { code, name: code });
-        if (!active) return;
-        previewName = preview.name || code;
-        setRemoteFund(preview);
-      } catch {
-        // noop, full fetch below may still recover
-      }
-
-      try {
-        const snapshot = await fetchFundBaseData(code, { code, name: previewName });
-        if (!active) return;
-        setRemoteFund(snapshot);
-      } catch {
-        if (!active) return;
-        setRemoteFund(null);
-      } finally {
-        if (active) {
-          setRemoteFundLoading(false);
-        }
-      }
+    const { preferred, estimate } = prepareFundPreview(code, name);
+    const display = (snapshot: FundSnapshot) => {
+      if (!active) return;
+      const hasNewerNav = seed?.dwjz && seed.jzrq && (!snapshot.dwjz || seed.jzrq > (snapshot.jzrq ?? ""));
+      setRemoteFund({
+        ...snapshot,
+        name: snapshot.name && snapshot.name !== code ? snapshot.name : name,
+        ...(hasNewerNav ? { dwjz: seed.dwjz, jzrq: seed.jzrq, zzl: seed.zzl } : {}),
+      });
     };
+    // 复用搜索预览，官方净值并行加载。任一路失败都保留已展示的信息。
+    void estimate.then(display).catch(() => { /* 等待官方净值回退。 */ });
+    void fetchFundBaseData(code, { code, name }, "throttled", preferred, estimate)
+      .then(display)
+      .catch(() => { /* 保留搜索或预览结果。 */ })
+      .finally(() => { if (active) setRemoteFundLoading(false); });
 
-    void loadFund();
-
-    return () => {
-      active = false;
-    };
-  }, [code, fundFromState]);
-
-  useEffect(() => {
-    if (fundFromState || !remoteFund) return;
-    if (remoteFund.archiveStatus === "ready") return;
-
-    let active = true;
+    setArchive(null);
     setArchiveLoading(true);
-
-    const timer = window.setTimeout(() => {
-      void fetchFundArchiveData(code, remoteFund)
-        .then((snapshot) => {
-          if (!active) return;
-          setRemoteFund((current) => ({
-            ...(current || remoteFund),
-            ...snapshot,
-          }));
-        })
-        .finally(() => {
-          if (active) {
-            setArchiveLoading(false);
-          }
-        });
-    }, 180);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [code, fundFromState, remoteFund]);
+    void fetchFundArchiveData(code)
+      .then((snapshot) => { if (active) setArchive(snapshot); })
+      .catch(() => { /* 档案失败不影响基础报价。 */ })
+      .finally(() => { if (active) setArchiveLoading(false); });
+    return () => { active = false; };
+  }, [code, inPortfolio]);
 
   useEffect(() => {
     let active = true;
+    setOfficialNavSeries([]);
     setOfficialNavSeriesLoading(true);
 
     const loadHistory = async () => {
@@ -276,8 +246,10 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
       ? chartPoints
       : chartPoints.slice(-periodOption.points);
 
-  const navValue = toNumber(fund.gsz ?? fund.dwjz);
-  const navChange = toNumber(fund.gszzl);
+  const historyNav = !inPortfolio && !fund.dwjz ? officialNavSeries.at(-1) : undefined;
+  const navValue = toNumber(fund.gsz ?? fund.dwjz ?? historyNav?.nav);
+  const navChange = fund.gsz != null ? fund.gszzl : fund.gszzl ?? fund.zzl;
+  const navDate = fund.gsz != null ? fund.gztime : fund.jzrq ?? historyNav?.date;
   const latestNav = Number.isFinite(Number(fund.dwjz)) ? Number(fund.dwjz) : null;
   const lastNavValue = Number(fund.lastNav);
   const lastNavValid = Number.isFinite(lastNavValue) && lastNavValue > 0;
@@ -307,7 +279,8 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
         })()
     : null;
   const latestTrades = transactions.slice(0, 5);
-  const holdings = Array.isArray(fund.holdings) ? fund.holdings : [];
+  const disclosure = !inPortfolio && archive?.code === code ? archive : fund;
+  const holdings = disclosure.holdings ?? [];
   const detailLoading = remoteFundLoading && !fundFromState;
   const holdingPieData = holdings
     .map((item) => ({
@@ -425,10 +398,12 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
             <CardContent className="p-0">
               <div className="flex border-b border-[#e2e7ff]/20">
                 <div className="flex-1 px-4 py-3">
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#747781]">单位净值(估值)</p>
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#747781]">
+                    {fund.gsz != null ? "估算净值" : "单位净值"} {navDate?.slice(5)}
+                  </p>
                   <div className="flex items-baseline gap-2">
-                    <p className="m-0 text-base font-bold leading-tight tracking-tighter tabular-nums text-[#131b2e]">{navValue.toFixed(4)}</p>
-                    <span className={`text-xs font-bold ${navChange >= 0 ? "text-[#ba1a1a]" : "text-[#1b7a3d]"}`}>{formatPercent(navChange)}</span>
+                    <p className="m-0 text-base font-bold leading-tight tracking-tighter tabular-nums text-[#131b2e]">{navValue > 0 ? navValue.toFixed(4) : detailLoading ? "更新中" : "—"}</p>
+                    {navChange != null && <span className={`text-xs font-bold ${navChange >= 0 ? "text-[#ba1a1a]" : "text-[#1b7a3d]"}`}>{formatPercent(navChange)}</span>}
                   </div>
                 </div>
                 <div className="flex-1 px-4 py-3">
@@ -480,10 +455,10 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
         <section className="border-b border-[#e2e7ff] py-3">
           <div className="mb-2 flex items-center justify-between px-3">
             <h2 className="typo-section-title">前十重仓股</h2>
-            <span className="text-[11px] font-normal text-[#747781]">{fund.holdingsReportDate ? `披露日 ${fund.holdingsReportDate}` : "截至最近披露"}</span>
+            <span className="text-[11px] font-normal text-[#747781]">{disclosure.holdingsReportDate ? `披露日 ${disclosure.holdingsReportDate}` : "截至最近披露"}</span>
           </div>
           <div className="px-1.5">
-            {archiveLoading && !holdingPieData.length ? (
+            {!inPortfolio && archiveLoading && !holdingPieData.length ? (
               <Card>
                 <CardContent className="p-3">
                   <div className="h-[240px] animate-pulse rounded-lg bg-[#f6f8fc]" />

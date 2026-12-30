@@ -26,7 +26,7 @@
 - `utils.ts`：通用工具函数，提供 `cn()` 用于 Tailwind CSS 类名合并（clsx + tailwind-merge）
 
 ## API 与字段
-- 基金搜索：`fundsuggest.eastmoney.com/FundSearchAPI`
+- 基金搜索：`fundsuggest.eastmoney.com/FundSearchAPI`。代码匹配时读取 `FundBaseInfo` 的净值和日期，搜索和详情在 45 秒内复用估值请求。
 - 基金实时估值：`fundgz.1234567.com.cn/js/{code}.js`
 - 基金历史净值：`fundf10.eastmoney.com/F10DataApi.aspx?type=lsjz`
 - 基金档案：`fundf10.eastmoney.com/FundArchivesDatas.aspx`（经 `api/fund-archives/route.ts` 代理）

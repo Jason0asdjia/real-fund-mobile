@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Filter, Loader2, Minus, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Loader2, Minus, Plus, Search, Trash2 } from "lucide-react";
 
 import { MobilePage } from "@/components/ui/mobile-page";
 import { Card } from "@/components/ui/card";
 import { useAppState } from "@/components/app-provider";
 import { Button, CloseButton } from "@/components/ui/button";
-import { fetchFundPreviewData } from "@/lib/fund-api";
+import { fetchFundsBestSources, prepareFundPreview, rememberSearchFund } from "@/lib/fund-api";
 import type { FundSnapshot, SearchFundResult } from "@/lib/types";
 
 const fallbackPopularSearches = ["高增长科技", "标普500", "全球ESG领先", "债券阿尔法"];
@@ -37,7 +37,7 @@ export default function DiscoverPage() {
   const [error, setError] = useState("");
   const [results, setResults] = useState<SearchFundResult[]>([]);
   const [resultSnapshots, setResultSnapshots] = useState<Record<string, FundSnapshot>>({});
-  const [resultLoadingCodes, setResultLoadingCodes] = useState<Record<string, boolean>>({});
+  const [pendingCodes, setPendingCodes] = useState<Set<string>>(new Set());
   const [addingCode, setAddingCode] = useState<string | null>(null);
   const [removeConfirmCode, setRemoveConfirmCode] = useState<string | null>(null);
   const latestSearchTokenRef = useRef(0);
@@ -54,7 +54,7 @@ export default function DiscoverPage() {
     if (!nextKeyword.trim()) {
       setResults([]);
       setResultSnapshots({});
-      setResultLoadingCodes({});
+      setPendingCodes(new Set());
       setError("");
       setLoading(false);
       return;
@@ -80,15 +80,20 @@ export default function DiscoverPage() {
 
   useEffect(() => {
     const trimmed = keyword.trim();
+    latestSearchTokenRef.current += 1;
     if (!trimmed) {
-      latestSearchTokenRef.current += 1;
       void handleSearch("");
       return;
     }
 
-    const timer = window.setTimeout(() => {
+    setError("");
+    setResults([]);
+    setLoading(true);
+    if (/^\d{6}$/.test(trimmed)) {
       void handleSearch(trimmed);
-    }, /^\d{6}$/.test(trimmed) ? 120 : 260);
+      return;
+    }
+    const timer = window.setTimeout(() => void handleSearch(trimmed), 260);
 
     return () => {
       window.clearTimeout(timer);
@@ -127,32 +132,34 @@ export default function DiscoverPage() {
     return typeof holding?.share === "number" && Number.isFinite(holding.share) && holding.share > 0;
   };
 
+  // 持仓报价刷新不应重新触发整组搜索预览。
+  const ownedCodes = state.funds.map((fund) => fund.code).join(",");
   useEffect(() => {
-    if (!results.length) {
-      setResultSnapshots({});
-      setResultLoadingCodes({});
-      return;
-    }
+    const owned = new Set(ownedCodes.split(","));
+    const targets = new Map(results.map((item) => [item.resolvedCode || item.code, item.name]));
+    for (const code of owned) targets.delete(code);
+    setPendingCodes(new Set(targets.keys()));
+    setResultSnapshots({});
+    if (!targets.size) return;
 
     let active = true;
-    setResultLoadingCodes(Object.fromEntries(results.map((item) => [item.code, true])));
-
-    for (const item of results) {
-      const targetCode = item.resolvedCode || item.code;
-      if (state.funds.some((fund) => fund.code === targetCode)) continue;
-      void fetchFundPreviewData(targetCode, { code: targetCode, name: item.name })
+    const sources = targets.size > 1 ? fetchFundsBestSources([...targets.keys()]).catch(() => ({})) : undefined;
+    for (const [code, name] of targets) {
+      void prepareFundPreview(code, name, sources).estimate
         .then((snapshot) => {
-          if (active) setResultSnapshots((previous) => ({ ...previous, [item.code]: snapshot }));
+          if (active) setResultSnapshots((previous) => ({ ...previous, [code]: snapshot }));
         })
-        .catch(() => {
-          if (active) setResultLoadingCodes((previous) => ({ ...previous, [item.code]: false }));
+        .catch(() => { /* 保留搜索接口随附的净值。 */ })
+        .finally(() => {
+          if (active) setPendingCodes((previous) => {
+            const next = new Set(previous);
+            next.delete(code);
+            return next;
+          });
         });
     }
-
-    return () => {
-      active = false;
-    };
-  }, [results, state.funds]);
+    return () => { active = false; };
+  }, [results, ownedCodes]);
 
   return (
     <MobilePage>
@@ -191,7 +198,7 @@ export default function DiscoverPage() {
       </header>
 
       <main className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-4">
-        <Card className="mx-3 mb-3 p-4">
+        {!showResultLayer && <Card className="mx-3 mb-3 p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#747781]">{state.searchHistory.length ? "历史搜索" : "热门搜索"}</h2>
             {state.searchHistory.length > 0 && <Button variant="outline" style={{ border: 0 }}
@@ -208,23 +215,20 @@ export default function DiscoverPage() {
                 key={item}
                 variant="outline"
                 className="min-h-9 min-w-0 rounded-lg px-2 text-xs font-medium"
-                onClick={() => {
-                  setKeyword(item);
-                  void handleSearch(item);
-                }}
+                onClick={() => setKeyword(item)}
                 title={item}
               >
                 <span className="block truncate">{item}</span>
               </Button>
             ))}
           </div>
-        </Card>
+        </Card>}
 
         {showResultLayer ? (
           <Card className="mx-3 overflow-hidden">
             <div className="flex items-center justify-between border-y border-[#f0f2f7] bg-[#f9fafc] px-4 py-2">
               <span className="text-sm font-semibold text-[#747781]">{loading ? "搜索中" : `搜索结果 (${results.length})`}</span>
-              <Filter size={14} className="text-[#9aa5bb]" />
+              {error && <Button variant="outline" className="min-h-8 px-2 text-xs" onClick={() => void handleSearch(keyword)}>重试</Button>}
             </div>
 
             {error ? <p className="m-3 rounded-md border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p> : null}
@@ -238,46 +242,48 @@ export default function DiscoverPage() {
                 {results.map((item) => {
                   const targetCode = item.resolvedCode || item.code;
                   const fundInState = state.funds.find((fund) => fund.code === targetCode);
-                  const previewFund = fundInState || resultSnapshots[item.code];
-                  const change = Number(previewFund?.gszzl ?? previewFund?.zzl ?? NaN);
-                  const nav = Number(previewFund?.gsz ?? previewFund?.dwjz ?? NaN);
+                  const previewFund = fundInState || resultSnapshots[targetCode];
+                  const recent = item.recentNav;
+                  const preferSearchNav = recent && (!previewFund?.dwjz || recent.date > (previewFund.jzrq ?? ""));
+                  const officialNav = preferSearchNav ? recent.value : previewFund?.dwjz;
+                  const date = preferSearchNav ? recent.date : previewFund?.jzrq;
+                  const estimate = previewFund?.gsz;
+                  const change = previewFund?.gszzl ?? (preferSearchNav ? null : previewFund?.zzl);
+                  const nav = Number(estimate ?? officialNav);
                   const added = Boolean(fundInState);
                   const adding = addingCode === targetCode;
-                  const previewLoading = resultLoadingCodes[item.code] && !previewFund;
+                  const previewLoading = pendingCodes.has(targetCode);
                   const rawTag = item.fundType || item.category || item.shortName || defaultFundTag;
                   const tag = normalizeTag(rawTag);
                   const tagTone = tagColorMap[tag.toLowerCase()] || tagColorMap.fund;
 
                   return (
-                    <article key={item.code} className="flex items-center justify-between gap-3 px-4 py-3.5">
-                    <Link
-                      href={`/portfolio/${targetCode}`}
-                      className="min-w-0 flex-1"
-                      onClick={() => recordSearchHistory(item.name)}
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <h3 className="truncate text-[15px] font-bold tracking-tight text-[#131b2e]">{item.name}</h3>
-                        <span className={`shrink-0 rounded-[3px] border px-1.5 py-0.5 text-[9px] font-bold tracking-tight ${tagTone}`}>{tag}</span>
-                      </div>
-                      <p className="mt-1 text-[11px] font-medium text-[#747781]">{item.code}</p>
-                    </Link>
-
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        {previewLoading ? (
-                          <div className="flex flex-col items-end gap-1">
-                            <span className="h-4 w-12 animate-pulse rounded bg-[#eef2fa]" />
-                            <span className="h-3 w-16 animate-pulse rounded bg-[#eef2fa]" />
-                          </div>
-                        ) : (
-                          <>
-                            <p className={`text-[15px] font-bold ${Number.isFinite(change) ? (change >= 0 ? "text-rose-600" : "text-emerald-700") : "text-[#747781]"}`}>
-                              {Number.isFinite(change) ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}
+                    <article key={item.code} className="flex items-center gap-2 px-3 py-2">
+                      <Link href={`/portfolio/${targetCode}`} className="flex min-w-0 flex-1 items-center gap-2 py-1"
+                        onClick={() => {
+                          rememberSearchFund({ ...previewFund, code: targetCode, name: item.name, dwjz: officialNav, jzrq: date });
+                          recordSearchHistory(item.name);
+                        }}>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="m-0 truncate text-[15px] font-bold tracking-tight">{item.name}</h3>
+                          <p className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                            {item.code}
+                            <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${tagTone}`}>{tag}</span>
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right tabular-nums">
+                          {change != null && Number.isFinite(change) ? (
+                            <p className={`text-[15px] font-bold ${change >= 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                              {change >= 0 ? "+" : ""}{change.toFixed(2)}%
                             </p>
-                            <p className="text-[10px] text-[#9aa5bb]">净值: {Number.isFinite(nav) ? nav.toFixed(4) : "—"}</p>
-                          </>
-                        )}
-                      </div>
+                          ) : <p className="text-xs text-slate-500">{previewLoading ? "估值更新中" : "暂无估值"}</p>}
+                          {nav > 0 && Number.isFinite(nav) && (
+                            <p className="mt-1 text-[11px] text-slate-600">
+                              {estimate != null ? "估值" : `${date?.slice(5) ?? ""} 净值`} {nav.toFixed(4)}
+                            </p>
+                          )}
+                        </div>
+                      </Link>
                       <Button
                         variant="outline"
                         className="w-10 shrink-0 rounded-full p-0"
@@ -297,7 +303,6 @@ export default function DiscoverPage() {
                       >
                         {adding ? <Loader2 size={14} className="animate-spin" /> : added ? <Minus size={16} /> : <Plus size={16} />}
                       </Button>
-                    </div>
                     </article>
                   );
                 })}

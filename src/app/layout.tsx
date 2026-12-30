@@ -27,16 +27,15 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f6fa" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1115" },
-  ],
+  colorScheme: "light",
+  themeColor: "#f4f6fa",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
       <body>
+        <div aria-hidden="true" className="pwa-status-background" />
         <AuthProvider>
           <AppProvider>
             <ServiceWorkerRegister />

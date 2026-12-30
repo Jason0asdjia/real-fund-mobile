@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, Circle, GripVertical, SlidersHorizontal, RefreshCw, Search } from "lucide-react";
+import { Check, Circle, GripVertical, ListOrdered, SlidersHorizontal, RefreshCw, Search } from "lucide-react";
 
 import { MobilePage, PageHeader } from "@/components/ui/mobile-page";
 import { Button, CloseButton } from "@/components/ui/button";
@@ -658,7 +658,7 @@ export default function PortfolioPage() {
     return (
       <div className="flex flex-col leading-tight">
         {valueNode}
-        <span className="mt-1 text-[10px] font-medium text-slate-500">{updatedAt}</span>
+        <span className="mt-0.5 text-[10px] font-medium text-slate-500">{updatedAt}</span>
       </div>
     );
   };
@@ -669,7 +669,7 @@ export default function PortfolioPage() {
   };
 
   return (
-    <MobilePage>
+    <MobilePage className="portfolio-page">
       <PageHeader title="持仓总览">
         <Button variant="outline" className="w-10 p-0" onClick={() => refreshFunds("manual")}
           disabled={refreshing || !state.funds.length} aria-label="刷新基金估值">
@@ -679,20 +679,24 @@ export default function PortfolioPage() {
           <Search size={19} />
         </Link>
       </PageHeader>
-      <Card className="summary-card mx-3 mb-3 shrink-0">
-        <div className="flex items-center justify-between gap-1 text-xs text-slate-500" aria-live="polite">
-          <span>总资产（元）</span>
-          <span>{refreshing ? "更新中 · " : "更新于 "}{totalUpdatedAt}</span>
+      <Card className="summary-card mx-2 mb-2 shrink-0 rounded-xl px-3 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-1">
+          <div className="flex items-baseline gap-2">
+            <span className="text-xs text-slate-600">总资产 (元)</span>
+            <strong className="text-[clamp(20px,6vw,26px)] leading-tight tracking-tight">
+              {hydrated ? numberFormatter.format(totals.amount) : "—"}
+            </strong>
+          </div>
+          <span className="ml-auto text-right text-[11px] leading-tight text-slate-500" aria-live="polite">
+            <span className="max-[355px]:hidden">{refreshing ? "更新中" : "更新于"} </span>{totalUpdatedAt}
+          </span>
         </div>
-        <div className="my-2 truncate text-[clamp(26px,8vw,34px)] font-bold leading-none tracking-tight">
-          {hydrated ? numberFormatter.format(totals.amount) : "—"}
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2">
+        <div className="mt-1.5 grid grid-cols-2 gap-x-3 border-t border-slate-200">
           {[
             { title: "今日收益", value: totals.today, rate: todayRate, showRate: showTodayProfitPercent, toggle: setShowTodayProfitPercent },
             { title: "累计收益", value: totals.total, rate: totalRate, showRate: showTotalProfitPercent, toggle: setShowTotalProfitPercent },
           ].map(({ title, value, rate, showRate, toggle }, i) => (
-            <Button key={title} variant="outline" className="min-w-0 flex-col items-start gap-1 p-0 last:items-end"
+            <Button key={title} variant="outline" className="min-w-0 flex-col items-start rounded-md px-0 py-1.5 last:items-end"
               style={{ border: 0, background: "transparent" }}
               onClick={() => toggle((prev) => !prev)} aria-label={`切换${title}显示方式`}>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">
@@ -700,7 +704,7 @@ export default function PortfolioPage() {
                 {i === 0 && totalTodayProfitStatus === "official" && <Check size={13} />}
                 {i === 0 && totalTodayProfitStatus === "estimated" && <Circle size={9} className="text-rose-600" />}
               </span>
-              <span className={`max-w-full truncate text-[clamp(16px,5.2vw,22px)] font-bold leading-tight ${getSignedValueTextClass(value)}`}>
+              <span className={`text-[clamp(14px,4vw,18px)] font-bold leading-tight tracking-tight ${getSignedValueTextClass(value)}`}>
                 {!hydrated ? "—" : showRate ? formatSignedPercent(rate) : formatSignedCurrency(value)}
               </span>
             </Button>
@@ -708,9 +712,9 @@ export default function PortfolioPage() {
         </div>
       </Card>
 
-      <main className="mx-3 mb-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {!hydrated ? null : !state.funds.length ? (
-          <Card className="p-5 text-center text-sm text-slate-600">
+          <Card className="mx-2 p-5 text-center text-sm text-slate-600">
               <h2 className="m-0 text-base font-bold text-[#131b2e]">还没有可展示的基金持仓</h2>
               <p className="mb-0 mt-2">搜索并添加基金，录入份额和成本后即可查看收益。</p>
               <Link href="/discover" className="mt-3 inline-flex items-center rounded-full bg-[#00193c] px-3 py-1.5 text-sm font-semibold text-white">
@@ -718,9 +722,13 @@ export default function PortfolioPage() {
               </Link>
           </Card>
         ) : (
-            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="flex shrink-0 items-center justify-between px-3 py-1">
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border-x-0 border-b-0 shadow-none">
+              <div className="flex shrink-0 items-center pl-3 pr-1">
                 <h2 className="m-0 text-base font-bold">我的基金 <span className="typo-meta">{rows.length}</span></h2>
+                <Link href="/portfolio/reorder" aria-label="调整基金顺序" title="调整基金顺序"
+                  className="ml-auto inline-flex h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600">
+                  <ListOrdered size={17} />排序
+                </Link>
                 <Button variant="outline" aria-label="配置列显示" onClick={() => setColumnModalOpen(true)} className="w-10 p-0" style={{border: 0}}><SlidersHorizontal size={18}/></Button>
               </div>
               <PortfolioOverviewTable

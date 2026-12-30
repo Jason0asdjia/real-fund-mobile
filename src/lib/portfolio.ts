@@ -217,3 +217,12 @@ export const formatSignedPercent = (value?: number | null) => {
   const sign = value > 0 ? "+" : "";
   return `${sign}${value.toFixed(2)}%`;
 };
+
+// 只调整草稿中的基金。编辑期间新增的基金保留位置，删除的基金不会被重新加入。
+export function orderFunds(funds: FundSnapshot[], codes: string[]) {
+  const byCode = new Map(funds.map((fund) => [fund.code, fund]));
+  const requested = new Set(codes);
+  const ordered = Array.from(requested, (code) => byCode.get(code)).filter((fund): fund is FundSnapshot => !!fund);
+  let index = 0;
+  return funds.map((fund) => requested.has(fund.code) ? ordered[index++] : fund);
+}

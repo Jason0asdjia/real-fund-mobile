@@ -161,7 +161,7 @@ export function PortfolioOverviewTable({
           <TableRow className="bg-slate-50 hover:bg-slate-50">
             <TableHead
               data-sticky-fund-cell="true"
-              className="sticky left-0 top-0 z-20 w-[124px] min-w-[124px] max-w-[124px] border-b border-slate-200 bg-slate-50 px-2 py-2 text-xs font-medium text-slate-600 shadow-[1px_0_0_0_theme(colors.slate.200)] [touch-action:pan-y]"
+              className="sticky left-0 top-0 z-20 w-[124px] min-w-[124px] max-w-[124px] border-b border-slate-200 bg-slate-50 px-2 h-8 py-1 text-xs font-medium text-slate-600 shadow-[1px_0_0_0_theme(colors.slate.200)] [touch-action:pan-y]"
             >
               基金名称
             </TableHead>
@@ -180,27 +180,27 @@ export function PortfolioOverviewTable({
             <TableRow key={row.code} className="bg-white">
               <TableCell
                 data-sticky-fund-cell="true"
-                className="sticky left-0 z-[1] w-[124px] min-w-[124px] max-w-[124px] border-b border-slate-100 bg-white px-2 py-3 shadow-[1px_0_0_0_theme(colors.slate.200)] [touch-action:pan-y]"
+                className="sticky left-0 z-[1] w-[124px] min-w-[124px] max-w-[124px] border-b border-slate-100 bg-white px-2 py-1.5 shadow-[1px_0_0_0_theme(colors.slate.200)] [touch-action:pan-y]"
               >
                 <Link
                   href={`/portfolio/${row.code}`}
                   prefetch={false}
+                  title={row.debugSourceTag ? row.fundName + " · " + row.debugSourceTag : row.fundName}
                   className="block rounded-sm outline-none transition-colors hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-300 [touch-action:pan-y]"
                   onClick={onBeforeNavigate}
                 >
-                  <div className="max-w-[108px] truncate text-sm font-semibold text-slate-900">
+                  <div className="max-w-[108px] truncate text-[13px] font-semibold leading-[17px] text-slate-900">
                     {row.fundName}
                   </div>
-                  <div className="mt-1 max-w-[108px] truncate text-[10px] tabular-nums text-slate-500">
-                    {row.code} | {row.holdingAmountLabel}
+                  <div className="mt-0.5 max-w-[108px] truncate text-[10px] tabular-nums text-slate-500">
+                    {row.code}<span className="mx-1 text-slate-300 max-[355px]:mx-0.5">|</span>{row.holdingAmountLabel}
                   </div>
-                  {row.debugSourceTag && <div className="mt-1 whitespace-normal text-[10px] text-slate-500">{row.debugSourceTag}</div>}
                 </Link>
               </TableCell>
               {visibleColumns.map((column) => (
                 <TableCell
                   key={`${row.code}-${column.id}`}
-                  className="whitespace-nowrap border-b border-slate-100 px-1.5 py-3 text-right align-top text-[13px] font-medium tabular-nums"
+                  className="whitespace-nowrap border-b border-slate-100 px-1.5 py-1.5 text-right align-middle text-[13px] font-medium tabular-nums"
                 >
                   {renderCellValue(row, column.id)}
                 </TableCell>

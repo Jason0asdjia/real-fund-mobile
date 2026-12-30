@@ -665,12 +665,40 @@
 }
 
 
+/* 独立运行的 iOS Web App 用不透明固定背景标记顶部，仅覆盖已有安全区。 */
+.pwa-status-background { display: none; }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .pwa-status-background {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 2;
+      height: var(--safe-top);
+      background-color: var(--page-bg);
+      pointer-events: none;
+    }
+  }
+}
+
+.portfolio-page .page-header { min-height: 52px; padding: 6px 12px; }
+.portfolio-page .page-header .typo-page-title { font-size: 20px; }
 .summary-card {
-  padding: 14px 16px;
   background: linear-gradient(110deg, #fff 45%, #eaf1ff);
 }
+@media (max-width: 355px) {
+  .portfolio-page :is(td, th) { padding-inline: 4px; }
+  .portfolio-page [data-sticky-fund-cell] {
+    width: 110px;
+    min-width: 110px;
+    max-width: 110px;
+    padding-left: 6px;
+  }
+  .portfolio-page td:first-child a > div { max-width: 100px; }
+  .portfolio-page td:first-child a > div + div { letter-spacing: -0.25px; }
+  .portfolio-page td { font-size: 12px; }
+}
 @media (max-height: 600px) {
-  .summary-card { padding-block: 7px; }
   .page-header { min-height: 48px; padding-block: 4px; }
 }
 

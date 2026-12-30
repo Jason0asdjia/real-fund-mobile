@@ -125,7 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main className="app-main">{children}</main>
 
-      <BottomNav className="app-primary-bottom-nav" />
+      {pathname !== "/portfolio/reorder" && <BottomNav className="app-primary-bottom-nav" />}
 
       {conflictResolution.open ? (
         <div className="app-modal-backdrop">

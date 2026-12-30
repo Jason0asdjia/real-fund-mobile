@@ -15,6 +15,7 @@
 - `page.tsx`：首页重定向到 `/portfolio`
 - `portfolio/layout.tsx`：持仓模块透传布局壳
 - `portfolio/page.tsx`：持仓总览主入口
+- `portfolio/reorder/page.tsx`：持仓基金拖动排序与保存
 - `portfolio/[code]/page.tsx`：基金详情
 - `portfolio/[code]/buy/page.tsx`：基金加仓
 - `portfolio/[code]/sell/page.tsx`：基金减仓
@@ -94,6 +95,7 @@
 ## 相关文件
 
 - `portfolio/page.tsx`
+- `portfolio/reorder/page.tsx`
 - `portfolio/[code]/page.tsx`
 - `portfolio/[code]/buy/page.tsx`
 - `portfolio/[code]/sell/page.tsx`
