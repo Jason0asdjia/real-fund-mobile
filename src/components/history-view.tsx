@@ -169,8 +169,10 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
     return stats;
   }, [transactions]);
 
+  // 刷新基金报价会重建 grouped，月份没变时应保留用户的折叠状态。
+  const monthList = grouped.map(([month]) => month).join(",");
   useEffect(() => {
-    const monthKeys = grouped.map(([month]) => month);
+    const monthKeys = monthList ? monthList.split(",") : [];
     setExpandedMonths((prev) => {
       const next = new Set(Array.from(prev).filter((month) => monthKeys.includes(month)));
       const currentMonth = nowInMarket().format("YYYY-MM");
@@ -181,7 +183,7 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
       if (monthKeys.length > 0) return new Set([monthKeys[0]]);
       return new Set<string>();
     });
-  }, [grouped]);
+  }, [monthList]);
 
   const periodLabel = timeRange === "3m" ? "近三个月" : timeRange === "6m" ? "近六个月" : timeRange === "12m" ? "近一年" : "全部时间";
   const periodVolume = transactions.reduce((acc, item) => acc + Math.abs(item.amount), 0);
@@ -205,13 +207,13 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
     >
       <PageHeader title="交易历史" />
       <Card className="summary-card mx-3 shrink-0">
-          <div className="flex items-end justify-between gap-2">
-            <div>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="min-w-0">
               <p className="mb-1 typo-label text-[#24467c]/70">{periodLabel}成交额</p>
-              <p className="typo-value-hero text-[#001b3f]">{formatCurrency(periodVolume)}</p>
+              <p className="typo-value-hero break-all text-[clamp(20px,6vw,26px)] text-[#001b3f]">{formatCurrency(periodVolume)}</p>
             </div>
-            <div className="text-right">
-              <p className="typo-label text-[#24467c]/70">交易笔数</p>
+            <div className="ml-auto shrink-0 text-right">
+              <p className="mb-1 typo-label text-[#24467c]/70">交易笔数</p>
               <p className="m-0 text-[20px] font-bold leading-none text-[#24467c] tabular-nums">{transactions.length}</p>
             </div>
           </div>
@@ -262,10 +264,19 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
             <div className="px-3 py-8 text-center text-sm text-[#747781]">暂无交易记录，先去持仓页录入交易。</div>
           ) : (
             grouped.map(([month, items]) => (
-              <Card className="overflow-hidden" key={month}>
+              <Card className="overflow-clip" key={month}>
                 <Button variant="outline" style={{ border: 0, background: "#f8faff" }}
-                  className="flex w-full items-center justify-between bg-[#f8f9ff] px-3 py-2 text-left typo-section-title"
-                  onClick={() => {
+                  aria-expanded={expandedMonths.has(month)}
+                  aria-controls={expandedMonths.has(month) ? `transactions-${month}` : undefined}
+                  className="sticky top-0 z-20 flex min-h-11 w-full items-center justify-between gap-2 rounded-none px-3 py-2 text-left"
+                  onClick={(event) => {
+                    // 收起吸顶的月份时保留标题位置，避免跳到下一月的中间。
+                    const card = event.currentTarget.parentElement;
+                    const list = card?.parentElement;
+                    if (card && list && expandedMonths.has(month)) {
+                      const offset = card.getBoundingClientRect().top - list.getBoundingClientRect().top;
+                      if (offset < 0) list.scrollTop += offset;
+                    }
                     setExpandedMonths((prev) => {
                       const next = new Set(prev);
                       if (next.has(month)) {
@@ -277,14 +288,15 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
                     });
                   }}
                 >
-                  <span>{monthLabel(month)}</span>
-                  <span className="ml-auto mr-2 text-[11px] font-normal tabular-nums tracking-normal text-[#747781]">
-                    买入 {formatCurrency(monthlyStats.get(month)?.buyAmount || 0)} · 卖出 {formatCurrency(monthlyStats.get(month)?.sellAmount || 0)}
+                  <span className="shrink-0 text-[13px] font-bold">{monthLabel(month)}</span>
+                  <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-x-3 text-[11px] font-medium tabular-nums text-slate-600">
+                    <span>买入 {formatCurrency(monthlyStats.get(month)?.buyAmount || 0)}</span>
+                    <span>卖出 {formatCurrency(monthlyStats.get(month)?.sellAmount || 0)}</span>
                   </span>
-                  {expandedMonths.has(month) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  {expandedMonths.has(month) ? <ChevronDown size={16} className="shrink-0" /> : <ChevronRight size={16} className="shrink-0" />}
                 </Button>
                 {expandedMonths.has(month) ? (
-                <div className="divide-y divide-[#f2f3ff]">
+                <div id={`transactions-${month}`} className="divide-y divide-[#f2f3ff]">
                   {items.map((item) => {
                     const isBuy = item.type === "buy";
                     const iconClass = isBuy ? "bg-[#d7e2ff] text-[#24467c]" : "bg-[#ffdbd0] text-[#8c4f39]";
@@ -325,7 +337,7 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
                         </div>
 
                         <article className="relative z-10 flex items-center gap-3 bg-white px-3 py-3 transition-transform duration-150" style={{ transform: `translateX(${currentOffset}px)` }}>
-                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded ${iconClass}`}>
+                          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded max-[365px]:hidden ${iconClass}`}>
                             {isBuy ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
                           </div>
                           <div className="min-w-0 flex-1">
@@ -335,20 +347,22 @@ export function HistoryView({ initialFundFilter = "all" }: { initialFundFilter?:
                               </Link>
                               <span className={`shrink-0 text-sm font-bold tabular-nums ${amountClass}`}>{`${isBuy ? "+" : "-"}${formatCurrency(Math.abs(item.amount))}`}</span>
                             </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap">
                                 <span className="text-[11px] font-semibold text-[#131b2e]">{typeText}</span>
                                 <Link href={`/portfolio/${item.code}`} className="text-[11px] font-semibold tabular-nums text-[#57657a] hover:text-[#24467c]">
                                   {item.code}
                                 </Link>
                                 <span className="text-[11px] text-[#747781]">{txDisplayTime(item)}</span>
                               </div>
-                              <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${confirmed ? "bg-[#f2f3ff] text-[#57657a]" : "bg-[#fff1e6] text-[#a65000]"}`}>
+                              <span className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium ${confirmed ? "bg-[#f2f3ff] text-[#57657a]" : "bg-[#fff1e6] text-[#a65000]"}`}>
                                 {confirmed ? "已确认" : "未确认"}
                               </span>
                             </div>
-                            <div className="mt-1 text-[11px] text-[#747781]">
-                              净值 {Number(item.price).toFixed(4)} · 份额 {item.share.toFixed(2)} · 手续费 {formatCurrency(item.fee || 0)}
+                            <div className="mt-1 flex flex-wrap gap-x-2 whitespace-nowrap text-[11px] text-[#747781]">
+                              <span>净值 {Number(item.price).toFixed(4)}</span>
+                              <span>份额 {item.share.toFixed(2)}</span>
+                              <span>手续费 {formatCurrency(item.fee || 0)}</span>
                             </div>
                           </div>
                         </article>

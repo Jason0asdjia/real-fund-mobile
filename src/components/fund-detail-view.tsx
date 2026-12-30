@@ -425,15 +425,7 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
                 </div>
               </div>
               <div className="px-4 pt-3 pb-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <h2 className="typo-body-strong">净值走势</h2>
-                  {hasHolding && holdingCost != null && (
-                    <span className="flex items-center gap-1.5 text-xs text-slate-600">
-                      <span className="w-4 border-t-2 border-dashed border-amber-600" />
-                      当前持仓成本 {holdingCost.toFixed(4)}
-                    </span>
-                  )}
-                </div>
+                <h2 className="typo-body-strong mb-2">净值走势</h2>
                 <SegmentedControl label="净值周期" value={period} onChange={setPeriod} options={PERIOD_OPTIONS} />
                 {officialNavSeriesLoading && !officialNavSeries.length ? (
                   <div className="space-y-3 py-2">
@@ -444,7 +436,7 @@ export function FundDetailView({ code, onBack, asModal = false }: FundDetailView
                   <SeriesChart
                     data={filteredPoints}
                     precision={4}
-                    lines={[{ key: "value", name: "净值", color: "#2563d9", reference: hasHolding ? holdingCost : null, referenceColor: "#d97706" }]}
+                    lines={[{ key: "value", name: "净值", color: "#2563d9" }]}
                   />
                 )}
               </div>

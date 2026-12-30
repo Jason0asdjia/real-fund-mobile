@@ -684,6 +684,7 @@
 .portfolio-page .page-header { min-height: 52px; padding: 6px 12px; }
 .portfolio-page .page-header .typo-page-title { font-size: 20px; }
 .summary-card {
+  padding: 14px 16px;
   background: linear-gradient(110deg, #fff 45%, #eaf1ff);
 }
 @media (max-width: 355px) {

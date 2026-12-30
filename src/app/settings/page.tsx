@@ -288,7 +288,7 @@ export default function SettingsPage() {
       <Card className="summary-card mb-4">
         <section className="mb-4 border-b border-[#e2e7ff] pb-4">
           <div className="flex items-center gap-4">
-            <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl border border-[#e2e7ff] bg-white text-[#24467c]">
+            <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#e2e7ff] bg-white text-[#24467c]">
               {avatarUrl ? (
                 <div
                   className="h-full w-full bg-cover bg-center bg-no-repeat"
@@ -309,10 +309,10 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        <section className="grid grid-cols-2 gap-3">
+        <section className="grid grid-cols-[minmax(0,1fr)_108px] gap-3">
           <article className="min-w-0">
             <p className="m-0 typo-section-title">总资产估值</p>
-            <p className="m-0 mt-2 break-all text-lg font-bold tracking-tight text-[#00193c]">
+            <p className="m-0 mt-2 break-all text-[clamp(15px,4.6vw,18px)] font-bold tracking-tight tabular-nums text-[#00193c]">
               ¥{new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(totals.asset)}
             </p>
             <p className="m-0 mt-1 text-xs font-semibold text-[#57657a]">{state.funds.length} 只基金</p>

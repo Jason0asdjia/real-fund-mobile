@@ -8,7 +8,6 @@ export type SeriesLine = {
   name: string;
   color: string;
   reference?: number | null;
-  referenceColor?: string;
 };
 
 type SeriesChartProps = {
@@ -43,8 +42,8 @@ export function SeriesChart({ data, lines, precision = 2, tooltip = true, height
         {tooltip && <Tooltip isAnimationActive={false} cursor={{ strokeDasharray: "3 3" }}
           formatter={(v) => typeof v === "number" ? v.toFixed(precision) : "—"}
           contentStyle={{ background: "var(--surface, white)", borderRadius: 12, borderColor: "var(--chart-grid, #e2e8f0)" }} />}
-        {lines.map(({ key, reference, referenceColor, color }) => reference != null && (
-          <ReferenceLine key={key} y={reference} stroke={referenceColor ?? color} strokeDasharray="5 4" strokeWidth={1.4} />
+        {lines.map(({ key, reference, color }) => reference != null && (
+          <ReferenceLine key={key} y={reference} stroke={color} strokeDasharray="5 4" strokeWidth={1.4} />
         ))}
         {lines.map(({ key, color, name }) => (
           <Line key={key} type="linear" name={name} dataKey={key} stroke={color} strokeWidth={1.8}

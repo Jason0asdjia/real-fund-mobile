@@ -679,7 +679,7 @@ export default function PortfolioPage() {
           <Search size={19} />
         </Link>
       </PageHeader>
-      <Card className="summary-card mx-2 mb-2 shrink-0 rounded-xl px-3 pt-2">
+      <section aria-label="持仓汇总" className="mb-2 shrink-0 border-y border-slate-200 bg-white px-3 pt-2">
         <div className="flex flex-wrap items-center justify-between gap-x-1">
           <div className="flex items-baseline gap-2">
             <span className="text-xs text-slate-600">总资产 (元)</span>
@@ -710,7 +710,7 @@ export default function PortfolioPage() {
             </Button>
           ))}
         </div>
-      </Card>
+      </section>
 
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {!hydrated ? null : !state.funds.length ? (

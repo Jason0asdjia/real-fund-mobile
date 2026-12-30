@@ -71,13 +71,12 @@
 1. 先把 `src/app/portfolio/page.tsx` 中当前内联表格渲染提取到独立组件，不改变行为。
 2. 提取稳定后，再引入本地 `shadcn/ui` 风格 table primitive。
 3. 使用现有 CSS 策略保持 sticky 表头和 sticky 首列行为。
-4. 未来基金行排序作为 UI 偏好数据实现，优先通过 `/portfolio/reorder` 等独立路由，不在高密度主表格中直接加入拖拽手势。
+4. 基金排序由独立路由 `/portfolio/reorder` 处理，具体见 D014。
 
 约束：
 
 - Sticky 表头和 sticky 首列单元格必须保持明确背景。
-- 横向和纵向滚动应保持在同一个 `overflow-auto` 容器中。
-- 行顺序不应通过修改核心 `state.funds` 顺序表达。
+- 横向和纵向滚动保持在同一个 `overflow-auto` 容器中。手机单指滑动按起始方向锁轴，接近对角线时优先纵向，首列只允许上下浏览。
 
 ## D007 - Harness 文档结构
 
@@ -104,7 +103,7 @@
 
 ## D009 - 移动端页面与 shadcn Card
 
-决策：主页面复用 `MobilePage`、`PageHeader` 和系统字体，以浅灰背景、深蓝标题、白色圆角卡片组织内容，统一处理顶部安全区、底部导航和单滚动区。卡片容器统一使用 `src/components/ui/card.tsx`（shadcn Card 组件），不再手写临时卡片样式。
+决策：主页面复用 `MobilePage`、`PageHeader` 和系统字体，以浅灰背景、深蓝标题、白色圆角卡片组织内容，统一处理顶部安全区、底部导航和单滚动区。交易历史按月分组，滚动时当前月份标题固定在筛选区下方，可随时折叠。卡片容器统一使用 `src/components/ui/card.tsx`（shadcn Card 组件），不再手写临时卡片样式。
 
 原因：统一卡片模板可以保证圆角、边框、阴影和内边距策略在整个应用中一致，降低后续维护成本。
 
@@ -116,7 +115,7 @@
 
 ## D010 - 走势图复用 shadcn Chart 和 Recharts
 
-决策：基金净值和指数折线图统一使用 `src/components/ui/series-chart.tsx`，基于 Recharts 3 的 `LineChart` 实现。`ReferenceLine` 显示当前持仓成本或区间 PE 中位数。净值图通过 `Tooltip` 查看报价，PE 图只在下方图例标注中位数。
+决策：基金净值和指数折线图统一使用 `src/components/ui/series-chart.tsx`，基于 Recharts 3 的 `LineChart` 实现。基金净值图暂不显示持仓成本标注或成本线。`ReferenceLine` 用于指数区间 PE 中位数。净值图通过 `Tooltip` 查看报价，PE 图只在下方图例标注中位数。
 
 面积图统一使用 `src/components/ui/area-chart.tsx`（基于 Recharts + shadcn Chart 封装），不再使用 `@ant-design/charts` 中的 `Area` 组件。
 
@@ -161,7 +160,7 @@
 
 ## D014 - 基金排序与搜索预览
 
-持仓采用紧凑摘要和通栏表格。排序页使用独立草稿，保存时仅按代码重排当前 `AppState.funds`，复用原有数据版本、备份与同步流程。行情刷新不覆盖草稿，用户取消不写入。列配置仍单独管理。
+持仓摘要和表格采用相同的通栏宽度，以页面背景留白分隔，避免卡片左右边距导致错位。排序页使用独立草稿，保存时仅按代码重排当前 `AppState.funds`，复用原有数据版本、备份与同步流程。行情刷新不覆盖草稿，用户取消不写入。列配置仍单独管理。
 
 搜索结果附带的最近净值只用于展示。进入详情时沿用搜索快照和进行中或短期缓存的估值请求，官方报价、历史曲线与档案独立加载。搜索快照不写入持仓，不参与交易结算。
 

@@ -1,9 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
-import type { ReactNode, Ref, TouchEvent as ReactTouchEvent } from "react";
-
+import { useEffect, type ReactNode, type RefObject } from "react";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -53,7 +51,7 @@ export type PortfolioOverviewRow = {
 type PortfolioOverviewTableProps = {
   rows: PortfolioOverviewRow[];
   visibleColumns: readonly PortfolioOverviewColumn[];
-  scrollContainerRef: Ref<HTMLDivElement>;
+  scrollContainerRef: RefObject<HTMLDivElement>;
   onScrollPositionChange: (position: { top: number; left: number }) => void;
   onBeforeNavigate: () => void;
   renderCellValue: (row: PortfolioOverviewRow, id: PortfolioOverviewColumnId) => ReactNode;
@@ -67,88 +65,53 @@ export function PortfolioOverviewTable({
   onBeforeNavigate,
   renderCellValue,
 }: PortfolioOverviewTableProps) {
-  const lockScrollLeftRef = useRef<number | null>(null);
-  const startXRef = useRef(0);
-  const startYRef = useRef(0);
-  const axisRef = useRef<"x" | "y" | null>(null);
+  useEffect(() => {
+    const table = scrollContainerRef.current;
+    if (!table) return;
 
-  const AXIS_LOCK_THRESHOLD = 8;
-  const AXIS_BIAS = 4;
+    let start: { x: number; y: number; left: number } | null = null;
+    let axis: "x" | "y" | null = null;
 
-  const handleTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const touch = event.touches[0];
-    if (!touch) return;
-    startXRef.current = touch.clientX;
-    startYRef.current = touch.clientY;
-    axisRef.current = null;
-    const onStickyCell = Boolean(
-      (event.target as HTMLElement | null)?.closest("[data-sticky-fund-cell='true']"),
-    );
-    if (onStickyCell) {
-      lockScrollLeftRef.current = event.currentTarget.scrollLeft;
-    } else {
-      lockScrollLeftRef.current = null;
-    }
-  };
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      const sticky = event.target instanceof Element && event.target.closest("[data-sticky-fund-cell]");
+      start = event.touches.length === 1 && !sticky && table.scrollWidth > table.clientWidth
+        ? { x: touch.clientX, y: touch.clientY, left: table.scrollLeft }
+        : null;
+      axis = null;
+    };
 
-  const handleTouchMove = (event: ReactTouchEvent<HTMLDivElement>) => {
-    if (lockScrollLeftRef.current != null) {
-      const container = event.currentTarget;
-      if (container.scrollLeft !== lockScrollLeftRef.current) {
-        container.scrollLeft = lockScrollLeftRef.current;
+    // 纵向滚动及惯性由浏览器处理。横向手势只移动列，接近 45° 时优先上下浏览。
+    const onMove = (event: TouchEvent) => {
+      if (!start || event.touches.length !== 1 || axis === "y") return;
+      const dx = event.touches[0].clientX - start.x;
+      const dy = event.touches[0].clientY - start.y;
+      if (!axis) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+        axis = Math.abs(dx) > Math.abs(dy) * 1.1 ? "x" : "y";
       }
-      return;
-    }
-
-    const touch = event.touches[0];
-    if (!touch) return;
-
-    const deltaX = touch.clientX - startXRef.current;
-    const deltaY = touch.clientY - startYRef.current;
-    const absX = Math.abs(deltaX);
-    const absY = Math.abs(deltaY);
-
-    if (!axisRef.current) {
-      if (absX < AXIS_LOCK_THRESHOLD && absY < AXIS_LOCK_THRESHOLD) return;
-      axisRef.current = absX > absY + AXIS_BIAS ? "x" : "y";
-    }
-
-    if (axisRef.current !== "x") return;
-
-    const maxScrollLeft =
-      event.currentTarget.scrollWidth - event.currentTarget.clientWidth;
-    if (maxScrollLeft <= 0) return;
-
-    const atLeftEdge = event.currentTarget.scrollLeft <= 0;
-    const atRightEdge = event.currentTarget.scrollLeft >= maxScrollLeft - 1;
-
-    if (
-      (atLeftEdge && deltaX > 0) ||
-      (atRightEdge && deltaX < 0)
-    ) {
-      if (event.cancelable) {
+      if (axis === "x" && event.cancelable) {
         event.preventDefault();
+        table.scrollLeft = start.left - dx;
       }
-    }
-  };
+    };
 
-  const handleTouchEnd = () => {
-    lockScrollLeftRef.current = null;
-    axisRef.current = null;
-  };
+    table.addEventListener("touchstart", onStart, { passive: true });
+    table.addEventListener("touchmove", onMove, { passive: false });
+    return () => {
+      table.removeEventListener("touchstart", onStart);
+      table.removeEventListener("touchmove", onMove);
+    };
+  }, [scrollContainerRef]);
 
   return (
     <ScrollArea
       ref={scrollContainerRef}
       orientation="both"
       hideScrollbar
-      className="min-h-0 flex-1 bg-white overscroll-none"
+      className="min-h-0 flex-1 bg-white overscroll-none [touch-action:pan-y_pinch-zoom]"
       role="region"
       aria-label="持仓总览表格"
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
       onScroll={(event) =>
         onScrollPositionChange({
           top: event.currentTarget.scrollTop,
